@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lcars_black">#FF000000</color>
+    <color name="lcars_tangerine">#FFFF8833</color>
+    <style name="Theme.LcarsMedia" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/lcars_black</item>
+        <item name="android:statusBarColor">@color/lcars_black</item>
+        <item name="android:navigationBarColor">@color/lcars_black</item>
+    </style>
+</resources>

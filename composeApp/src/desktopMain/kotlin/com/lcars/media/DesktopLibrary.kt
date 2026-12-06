@@ -1,0 +1,99 @@
+package com.lcars.media
+
+import com.lcars.media.model.MediaItem
+import com.lcars.media.model.MediaKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.swing.JFileChooser
+
+internal val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "aiff", "alac")
+internal val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "wmv", "3gp", "ts", "mpg", "mpeg")
+internal val MEDIA_EXTENSIONS = AUDIO_EXTENSIONS + VIDEO_EXTENSIONS
+
+/**
+ * Scans the folders you choose (defaults: Music, Videos, Podcasts, Audiobooks in your user folder).
+ * Kind is decided by extension and folder name: anything under a folder containing "podcast" is a podcast,
+ * "audiobook" or .m4b is an audiobook, video extensions are video, the rest is music.
+ */
+class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : MediaLibrary {
+    private val foldersFile = File(dataDir, "folders.txt")
+    private var folders: List<String> = loadFolders()
+
+    override val canManageFolders = true
+    override fun folders(): List<String> = folders
+
+    private fun loadFolders(): List<String> {
+        if (foldersFile.exists()) return foldersFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        val home = File(System.getProperty("user.home"))
+        return listOf("Music", "Videos", "Podcasts", "Audiobooks")
+            .map { File(home, it) }
+            .filter { it.isDirectory }
+            .map { it.absolutePath }
+    }
+
+    private fun saveFolders() {
+        runCatching { foldersFile.writeText(folders.joinToString("\n")) }
+    }
+
+    override suspend fun pickAndAddFolder(): Boolean {
+        // Runs on the Swing event thread (Dispatchers.Main on desktop); the dialog is modal.
+        val chooser = JFileChooser().apply {
+            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+            dialogTitle = "Add a media folder to LCARS Media"
+        }
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return false
+        val path = chooser.selectedFile?.absolutePath ?: return false
+        if (path in folders) return false
+        folders = folders + path
+        saveFolders()
+        return true
+    }
+
+    override fun removeFolder(path: String) {
+        folders = folders - path
+        saveFolders()
+    }
+
+    override suspend fun scan(): List<MediaItem> = withContext(Dispatchers.IO) {
+        val roots = (folders.map(::File) + mediaRoot).filter { it.isDirectory }
+        val seen = HashSet<String>()
+        roots.flatMap { root ->
+            root.walkTopDown()
+                .onEnter { dir -> !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".") }
+                .filter { it.isFile && it.extension.lowercase() in MEDIA_EXTENSIONS }
+                .filter { seen.add(it.canonicalPath) }
+                .map(::toItem)
+                .toList()
+        }
+    }
+
+    private fun toItem(file: File): MediaItem {
+        val ext = file.extension.lowercase()
+        val path = file.absolutePath.lowercase()
+        val kind = when {
+            ext in VIDEO_EXTENSIONS -> MediaKind.VIDEO
+            ext == "m4b" || "audiobook" in path -> MediaKind.AUDIOBOOK
+            "podcast" in path -> MediaKind.PODCAST
+            else -> MediaKind.MUSIC
+        }
+        val base = file.nameWithoutExtension
+        val (artist, title) = if (" - " in base) {
+            base.substringBefore(" - ").trim() to base.substringAfter(" - ").trim()
+        } else {
+            "" to base
+        }
+        val parent = file.parentFile?.name.orEmpty()
+        val album = if (parent.equals(kind.name, ignoreCase = true)) "" else parent
+        return MediaItem(
+            id = "file:${file.absolutePath}",
+            title = title,
+            artist = artist,
+            album = album,
+            kind = kind,
+            sizeBytes = file.length(),
+            fileName = file.name,
+            location = file.absolutePath,
+        )
+    }
+}

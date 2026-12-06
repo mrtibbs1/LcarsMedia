@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LCARS elbow with a play symbol, drawn inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- elbow -->
+    <path
+        android:fillColor="#FF8833"
+        android:pathData="M24,60 L24,40 A14,14 0 0,1 38,26 L84,26 L84,36 L46,36 A6,6 0 0,0 40,42 L40,60 Z" />
+    <!-- sidebar blocks -->
+    <path android:fillColor="#99CCFF" android:pathData="M24,62 L40,62 L40,70 L24,70 Z" />
+    <path android:fillColor="#CC99FF" android:pathData="M24,72 L40,72 L40,80 L24,80 Z" />
+    <!-- play symbol -->
+    <path android:fillColor="#FFAA00" android:pathData="M54,46 L54,76 L78,61 Z" />
+</vector>
