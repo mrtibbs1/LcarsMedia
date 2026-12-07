@@ -235,27 +235,32 @@ private fun EntryRow(
 ) {
     val color = if (available) kindColor(entry.kind) else Lcars.Dim
     Row(
-        modifier.fillMaxWidth().height(50.dp)
+        modifier.fillMaxWidth().height(64.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(Lcars.Black)
             .clickable(enabled = available, onClick = onPlay),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(44.dp).fillMaxHeight().background(color), contentAlignment = Alignment.Center) {
-            Text((index + 1).toString().padStart(2, '0'), style = lcarsStyle(14.sp, Lcars.Black))
+            Text((index + 1).toString().padStart(2, '0'), style = lcarsStyle(16.sp, Lcars.Black))
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Title large, artist on its own line underneath.
             Text(
                 entry.title,
-                style = lcarsStyle(14.sp, if (available) Lcars.Moonlight else Lcars.Gray, FontWeight.SemiBold, 0.4.sp),
+                style = lcarsStyle(20.sp, if (available) Lcars.Moonlight else Lcars.Gray, FontWeight.SemiBold, 0.6.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            SmallText(
-                if (available) "${entry.artist.ifBlank { entry.kind.label }}  ·  ${formatDuration(entry.durationMs)}"
-                else "NOT ON THIS DEVICE  ·  ${formatBytes(entry.sizeBytes)}",
-                if (available) Lcars.Gray else Lcars.Mars,
+            Text(
+                if (available) displayArtist(entry.artist).uppercase() else "NOT ON THIS DEVICE  ·  ${formatBytes(entry.sizeBytes)}",
+                style = lcarsStyle(14.sp, if (available) color else Lcars.Mars, FontWeight.Medium, 1.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (available) {
+            Text(formatDuration(entry.durationMs), style = lcarsStyle(13.sp, Lcars.Gray), modifier = Modifier.padding(end = 10.dp))
         }
         LcarsPill("Up", Lcars.Bluey, height = 28.dp, enabled = !isFirst, roundRight = false, onClick = onUp)
         Spacer(Modifier.width(3.dp))
