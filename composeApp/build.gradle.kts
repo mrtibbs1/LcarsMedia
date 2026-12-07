@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.net.URI
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -66,18 +67,17 @@ compose.resources {
 val lcarsFontDir: File = layout.projectDirectory.dir("src/commonMain/composeResources/font").asFile
 val downloadLcarsFont by tasks.registering {
     description = "Downloads the Antonio font used for the LCARS look"
-    outputs.dir(lcarsFontDir)
     onlyIf { !File(lcarsFontDir, "antonio_bold.ttf").exists() }
     doLast {
         lcarsFontDir.mkdirs()
-        val connection = java.net.URI("https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700")
+        val connection = URI("https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700")
             .toURL().openConnection()
         connection.setRequestProperty("User-Agent", "curl/8.4.0") // plain clients are served .ttf files
-        val css = connection.getInputStream().use { it.readBytes().decodeToString() }
+        val css: String = connection.getInputStream().use { stream -> String(stream.readBytes(), Charsets.UTF_8) }
         val names = mapOf("400" to "antonio_regular", "600" to "antonio_semibold", "700" to "antonio_bold")
         Regex("""font-weight:\s*(\d+);[^}]*?url\((https://[^)]+)\)\s*format\('truetype'\)""").findAll(css).forEach { m ->
             val name = names[m.groupValues[1]] ?: return@forEach
-            java.net.URI(m.groupValues[2]).toURL().openStream().use { input ->
+            URI(m.groupValues[2]).toURL().openStream().use { input ->
                 File(lcarsFontDir, "$name.ttf").outputStream().use { input.copyTo(it) }
             }
         }
