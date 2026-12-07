@@ -152,28 +152,29 @@ fun MediaRow(
     Row(
         modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(RoundedCornerShape(topStart = 27.dp, bottomStart = 27.dp, topEnd = 4.dp, bottomEnd = 4.dp))
+            .height(70.dp)
+            .clip(RoundedCornerShape(topStart = 35.dp, bottomStart = 35.dp, topEnd = 4.dp, bottomEnd = 4.dp))
             .background(if (active) color.copy(alpha = 0.22f) else Lcars.Panel)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(22.dp).fillMaxHeight().background(color))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Title large, artist on its own line underneath.
             Text(
                 item.title,
-                style = lcarsStyle(15.sp, if (active) Lcars.Gold else Lcars.Moonlight, FontWeight.SemiBold, 0.4.sp),
+                style = lcarsStyle(22.sp, if (active) Lcars.Gold else Lcars.Moonlight, FontWeight.SemiBold, 0.6.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOf(item.artist, item.album).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { item.fileName },
-                style = lcarsStyle(12.sp, Lcars.Ice.copy(alpha = 0.8f), FontWeight.Normal, 0.4.sp),
+                displayArtist(item.artist, item.album).uppercase(),
+                style = lcarsStyle(15.sp, color, FontWeight.Medium, 1.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(formatDuration(item.durationMs), style = lcarsStyle(12.sp, Lcars.Gray), modifier = Modifier.padding(end = 8.dp))
+        Text(formatDuration(item.durationMs), style = lcarsStyle(14.sp, Lcars.Gray), modifier = Modifier.padding(end = 10.dp))
         trailing()
         if (onAdd != null) {
             LcarsPill("+", Lcars.Gray, height = 30.dp, onClick = onAdd)
@@ -244,3 +245,7 @@ private fun FoldersDialog(c: AppController, onDismiss: () -> Unit) {
         }
     }
 }
+
+/** Artist line under a title: the artist, else the album (audiobooks, video folders), else "Unknown artist". */
+fun displayArtist(artist: String, album: String = ""): String =
+    artist.ifBlank { album }.ifBlank { "Unknown artist" }
