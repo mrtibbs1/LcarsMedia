@@ -1,7 +1,20 @@
 package com.lcars.media
 
+import android.app.Activity
 import android.app.Application
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.lang.ref.WeakReference
 import android.graphics.Color
+import android.net.ConnectivityManager
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.lcars.media.model.PodcastSettings
+import java.util.concurrent.TimeUnit
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
@@ -20,7 +33,7 @@ class AndroidPlatform(private val app: Application) : Platform {
         Settings.Global.getString(app.contentResolver, "device_name")?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
     override val platformName = "Android"
-    override val appVersion = "1.0.0"
+    override val appVersion = "1.3.0"
     override val serverPort = SYNC_PORT
 
     /** Received files and podcast downloads live here (no extra storage permission needed). */
@@ -54,6 +67,39 @@ class AndroidPlatform(private val app: Application) : Platform {
             "then press CONNECT ANDROID VIA USB in the Windows app and accept the prompt on this phone."
 
     override fun localAddresses(): List<String> = lanAddresses()
+
+    override fun schedulePodcastUpdates(settings: PodcastSettings) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (settings.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresStorageNotLow(true)
+            .build()
+        val request = PeriodicWorkRequestBuilder<PodcastWorker>(settings.checkEveryHours.coerceAtLeast(1).toLong(), TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        runCatching {
+            WorkManager.getInstance(app)
+                .enqueueUniquePeriodicWork("lcars-podcasts", ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+
+    /** Set by MainActivity so full-screen video can hide the system bars. */
+    var activity: WeakReference<Activity>? = null
+
+    override fun setFullscreen(on: Boolean) {
+        val window = activity?.get()?.window ?: return
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun isUnmeteredNetwork(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return true
+        return !cm.isActiveNetworkMetered
+    }
 
     @Composable
     override fun VideoSurface(modifier: Modifier) {

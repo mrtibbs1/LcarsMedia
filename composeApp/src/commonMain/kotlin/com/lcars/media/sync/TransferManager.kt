@@ -33,6 +33,7 @@ class TransferManager(
     private val library: LibraryRepository,
     private val playlists: PlaylistRepository,
     private val scope: CoroutineScope,
+    private val onAlert: (String) -> Unit = {},
 ) {
     private val client = SyncClient()
 
@@ -85,6 +86,7 @@ class TransferManager(
                 throw e
             } catch (e: Exception) {
                 log("USB LINK FAILED: ${e.message}")
+                onAlert("USB link failed")
             } finally {
                 _connecting.value = false
             }
@@ -111,6 +113,7 @@ class TransferManager(
                 }
             }
             log("UNABLE TO LINK ${device.host}:${device.port} — ${last?.message ?: "no response"}")
+            onAlert("Link failed")
         } finally {
             _connecting.value = false
         }
@@ -151,12 +154,48 @@ class TransferManager(
                 finish(entry)
             }
         }
-        playlists.upsert(playlist.copy(updatedAt = currentTimeMillis()))
+        playlists.upsert(playlist) // keeps its timestamp, so auto-sync sees the same version on both sides
         log("PLAYLIST ${playlist.name.uppercase()} STORED (${playlist.entries.size} ITEMS)")
     }
 
     /** Push a local playlist to the linked device; sends only the files it does not have yet. */
     fun send(playlist: Playlist, includeMedia: Boolean) = runTransfer("SENDING ${playlist.name}") { d ->
+        pushTo(d, playlist, includeMedia)
+        refreshRemote()
+    }
+
+    /** Push a playlist to every LCARS device found on the network, one after another. */
+    fun sendToAll(playlist: Playlist, includeMedia: Boolean) {
+        val devices = platform.discovery.devices.value
+        if (devices.isEmpty()) return log("NO OTHER DEVICES FOUND ON THIS NETWORK")
+        if (_state.value.active) return
+        scope.launch {
+            _state.update {
+                it.copy(active = true, stage = "SENDING ${playlist.name.uppercase()} TO ${devices.size} DEVICES", fileName = "", fileIndex = 0, fileCount = 0, bytesDone = 0, bytesTotal = 0)
+            }
+            log("SEND TO ALL: ${playlist.name.uppercase()} → ${devices.size} DEVICES")
+            var delivered = 0
+            try {
+                for (d in devices) {
+                    _state.update { it.copy(stage = "SENDING TO ${d.name.uppercase()} (${delivered + 1} OF ${devices.size})") }
+                    try {
+                        pushTo(d, playlist, includeMedia)
+                        delivered++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        log("FAILED ON ${d.name.uppercase()}: ${e.message}")
+                    }
+                }
+                _state.update { it.copy(stage = "DELIVERED TO $delivered OF ${devices.size} DEVICES") }
+                if (delivered < devices.size) onAlert("Send to all incomplete")
+            } finally {
+                _state.update { it.copy(active = false) }
+            }
+        }
+    }
+
+    private suspend fun pushTo(d: RemoteDevice, playlist: Playlist, includeMedia: Boolean) {
         if (includeMedia) {
             val missingKeys = client.missing(d, playlist.entries).toSet()
             val toSend = mutableListOf<Pair<PlaylistEntry, MediaItem>>()
@@ -172,8 +211,7 @@ class TransferManager(
             }
         }
         client.sendPlaylist(d, playlist)
-        log("PLAYLIST ${playlist.name.uppercase()} DELIVERED")
-        refreshRemote()
+        log("PLAYLIST ${playlist.name.uppercase()} DELIVERED TO ${d.name.uppercase()}")
     }
 
     private fun runTransfer(title: String, block: suspend (RemoteDevice) -> Unit) {
@@ -191,6 +229,7 @@ class TransferManager(
                 throw e
             } catch (e: Exception) {
                 log("TRANSFER FAILED: ${e.message}")
+                onAlert("Transfer failed")
                 _state.update { it.copy(stage = "TRANSFER FAILED") }
             } finally {
                 _state.update { it.copy(active = false) }

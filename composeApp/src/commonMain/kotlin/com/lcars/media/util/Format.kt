@@ -26,6 +26,29 @@ fun formatBytes(bytes: Long): String {
     return "${tenths / 10}.${tenths % 10} ${units[i]}"
 }
 
+/** "3 H AGO", "2 DAYS AGO" … */
+fun formatAgo(thenMs: Long, nowMs: Long): String {
+    if (thenMs <= 0) return "NEVER"
+    val mins = (nowMs - thenMs) / 60_000
+    return when {
+        mins < 1 -> "JUST NOW"
+        mins < 60 -> "$mins MIN AGO"
+        mins < 48 * 60 -> "${mins / 60} H AGO"
+        else -> "${mins / (24 * 60)} DAYS AGO"
+    }
+}
+
+/** "IN 5 DAYS", "IN 7 H" … */
+fun formatUntil(targetMs: Long, nowMs: Long): String {
+    val mins = (targetMs - nowMs) / 60_000
+    return when {
+        mins <= 0 -> "AT NEXT CHECK"
+        mins < 60 -> "IN $mins MIN"
+        mins < 48 * 60 -> "IN ${mins / 60} H"
+        else -> "IN ${mins / (24 * 60)} DAYS"
+    }
+}
+
 /** Decorative stardate for the header. */
 fun stardate(ms: Long): String {
     val days = ms / 86_400_000L

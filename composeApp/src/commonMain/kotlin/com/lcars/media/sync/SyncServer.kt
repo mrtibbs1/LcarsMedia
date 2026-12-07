@@ -22,7 +22,9 @@ import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -31,6 +33,7 @@ class SyncServer(
     private val platform: Platform,
     private val library: LibraryRepository,
     private val playlists: PlaylistRepository,
+    private val remote: RemoteHandler,
     private val onEvent: (String) -> Unit,
 ) {
     private var server: EmbeddedServer<*, *>? = null
@@ -61,7 +64,7 @@ class SyncServer(
                 call.respond(DeviceInfo(platform.deviceName, platform.platformName, platform.appVersion))
             }
             get("/lcars/playlists") {
-                call.respond(playlists.playlists.value.map { it.summary() })
+                call.respond(playlists.summaries())
             }
             get("/lcars/playlists/{id}") {
                 val playlist = playlists.get(call.parameters["id"].orEmpty())
@@ -94,6 +97,44 @@ class SyncServer(
                 library.add(saved)
                 call.respond(HttpStatusCode.OK, "OK")
             }
+            post("/lcars/import/delete") {
+                val id = call.request.queryParameters["id"].orEmpty()
+                val at = call.request.queryParameters["at"]?.toLongOrNull() ?: 0L
+                val name = playlists.get(id)?.name
+                if (playlists.applyRemoteDelete(id, at) && name != null) onEvent("SYNC: PLAYLIST ${name.uppercase()} DELETED")
+                call.respond(HttpStatusCode.OK, "OK")
+            }
+
+            // ── Remote control ──
+            get("/lcars/remote/state") {
+                if (!remote.allowed()) return@get call.respond(HttpStatusCode.Forbidden, "Remote control is off")
+                call.respond(remote.state())
+            }
+            post("/lcars/remote/command") {
+                if (!remote.allowed()) return@post call.respond(HttpStatusCode.Forbidden, "Remote control is off")
+                val command = call.receive<RemoteCommand>()
+                withContext(Dispatchers.Main) { remote.command(command) }
+                call.respond(HttpStatusCode.OK, "OK")
+            }
+            get("/lcars/remote/library") {
+                if (!remote.allowed()) return@get call.respond(HttpStatusCode.Forbidden, "Remote control is off")
+                call.respond(remote.library())
+            }
+            post("/lcars/remote/play") {
+                if (!remote.allowed()) return@post call.respond(HttpStatusCode.Forbidden, "Remote control is off")
+                val request = call.receive<RemotePlay>()
+                withContext(Dispatchers.Main) { remote.play(request) }
+                onEvent("REMOTE: PLAYBACK STARTED BY ANOTHER DEVICE")
+                call.respond(HttpStatusCode.OK, "OK")
+            }
+            post("/lcars/remote/playlist") {
+                if (!remote.allowed()) return@post call.respond(HttpStatusCode.Forbidden, "Remote control is off")
+                val request = call.receive<RemotePlayPlaylist>()
+                withContext(Dispatchers.Main) { remote.playPlaylist(request) }
+                onEvent("REMOTE: PLAYLIST STARTED BY ANOTHER DEVICE")
+                call.respond(HttpStatusCode.OK, "OK")
+            }
+
             post("/lcars/import/playlist") {
                 val playlist = call.receive<Playlist>()
                 playlists.upsert(playlist)

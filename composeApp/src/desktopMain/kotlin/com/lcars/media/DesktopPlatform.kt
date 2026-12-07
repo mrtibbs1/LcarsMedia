@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import com.lcars.media.sync.SYNC_PORT
 import com.lcars.media.ui.theme.Lcars
 import com.lcars.media.ui.theme.lcarsStyle
@@ -35,7 +37,7 @@ class DesktopPlatform : Platform {
     override val deviceName: String = System.getenv("COMPUTERNAME")
         ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("Windows PC")
     override val platformName = "Windows"
-    override val appVersion = "1.0.0"
+    override val appVersion = "1.3.0"
     override val serverPort = SYNC_PORT
 
     override val storage: TextStorage = object : TextStorage {
@@ -67,6 +69,13 @@ class DesktopPlatform : Platform {
             "The phone app opens automatically."
 
     override fun localAddresses(): List<String> = lanAddresses()
+
+    /** Set by Main so full-screen video can resize the window. */
+    var windowState: WindowState? = null
+
+    override fun setFullscreen(on: Boolean) {
+        windowState?.placement = if (on) WindowPlacement.Fullscreen else WindowPlacement.Floating
+    }
 
     @Composable
     override fun VideoSurface(modifier: Modifier) {

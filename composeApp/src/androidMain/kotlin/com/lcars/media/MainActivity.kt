@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        LcarsApp.instance.platform.activity = java.lang.ref.WeakReference(this)
         val controller = LcarsApp.instance.controller
         setContent {
             Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {

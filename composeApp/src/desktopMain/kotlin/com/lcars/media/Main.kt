@@ -20,6 +20,8 @@ fun main() {
     controller.start()
 
     application {
+        val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
+        platform.windowState = windowState
         Window(
             onCloseRequest = {
                 controller.stop()
@@ -27,7 +29,7 @@ fun main() {
                 exitApplication()
             },
             title = "LCARS Media",
-            state = rememberWindowState(width = 1280.dp, height = 820.dp),
+            state = windowState,
         ) {
             window.minimumSize = Dimension(820, 560)
             window.background = java.awt.Color.BLACK

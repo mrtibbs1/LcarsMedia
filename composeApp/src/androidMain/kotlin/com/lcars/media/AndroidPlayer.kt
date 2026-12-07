@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.roundToInt
 import androidx.media3.common.MediaItem as ExoItem
 
 /** Media3 ExoPlayer: music, podcasts, audiobooks and video. Must be used on the main thread. */
@@ -64,6 +65,9 @@ class AndroidPlayer(private val context: Context) : PlayerController {
             queue = queue,
             index = idx,
             error = exo.playerError?.let { "Playback error: ${it.errorCodeName}" },
+            shuffle = exo.shuffleModeEnabled,
+            repeat = exo.repeatMode != Player.REPEAT_MODE_OFF,
+            volume = (exo.volume * 100).roundToInt(),
         )
     }
 
@@ -99,6 +103,16 @@ class AndroidPlayer(private val context: Context) : PlayerController {
 
     override fun seekTo(positionMs: Long) = exo.seekTo(positionMs)
     override fun setSpeed(speed: Float) = exo.setPlaybackSpeed(speed)
+    override fun setShuffle(on: Boolean) {
+        exo.shuffleModeEnabled = on
+    }
+    override fun setRepeat(on: Boolean) {
+        exo.repeatMode = if (on) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+    }
+    override fun setVolume(percent: Int) {
+        exo.volume = percent.coerceIn(0, 100) / 100f
+        publish()
+    }
     override fun release() = exo.release()
 }
 

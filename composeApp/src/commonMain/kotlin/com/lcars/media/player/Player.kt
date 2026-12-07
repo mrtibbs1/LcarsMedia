@@ -15,6 +15,9 @@ data class PlayerState(
     val queue: List<MediaItem> = emptyList(),
     val index: Int = 0,
     val error: String? = null,
+    val shuffle: Boolean = false,
+    val repeat: Boolean = false,
+    val volume: Int = 100,
 )
 
 /** Implemented with Media3 ExoPlayer on Android and VLC (vlcj) on Windows. */
@@ -28,6 +31,10 @@ interface PlayerController {
     fun playAt(index: Int)
     fun seekTo(positionMs: Long)
     fun setSpeed(speed: Float)
+    fun setShuffle(on: Boolean)
+    fun setRepeat(on: Boolean)
+    /** 0–100 */
+    fun setVolume(percent: Int)
     fun release()
 }
 
@@ -36,6 +43,7 @@ class PlaybackCoordinator(
     private val player: PlayerController,
     private val positions: PositionStore,
     scope: CoroutineScope,
+    private val onNearlyFinished: (MediaItem) -> Unit = {},
 ) {
     val state: StateFlow<PlayerState> = player.state
 
@@ -43,7 +51,10 @@ class PlaybackCoordinator(
         scope.launch {
             player.state.collect { s ->
                 val cur = s.current ?: return@collect
-                if (cur.kind.isSpoken) positions.record(cur.key, s.positionMs, s.durationMs)
+                if (cur.kind.isSpoken) {
+                    positions.record(cur.key, s.positionMs, s.durationMs)
+                    if (s.durationMs > 0 && s.positionMs > s.durationMs - 20_000) onNearlyFinished(cur)
+                }
             }
         }
     }
@@ -62,6 +73,9 @@ class PlaybackCoordinator(
     fun playAt(index: Int) = player.playAt(index)
     fun seekTo(ms: Long) = player.seekTo(ms)
     fun setSpeed(speed: Float) = player.setSpeed(speed)
+    fun toggleShuffle() = player.setShuffle(!state.value.shuffle)
+    fun toggleRepeat() = player.setRepeat(!state.value.repeat)
+    fun setVolume(percent: Int) = player.setVolume(percent.coerceIn(0, 100))
 
     fun skip(deltaMs: Long) {
         val s = state.value

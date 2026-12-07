@@ -13,17 +13,48 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import com.lcars.media.sync.PlaylistSummary
+import com.lcars.media.sync.summary
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 class PlaylistRepository(storage: TextStorage, private val scope: CoroutineScope) {
     private val store = JsonFileStore(storage, "playlists.json", ListSerializer(Playlist.serializer())) { emptyList() }
 
+    private val tombStore = JsonFileStore(
+        storage, "playlist_tombstones.json", MapSerializer(String.serializer(), Long.serializer()),
+    ) { emptyMap() }
+
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    /** id -> when a synced playlist was deleted here. */
+    private val _tombstones = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val tombstones: StateFlow<Map<String, Long>> = _tombstones.asStateFlow()
+
     suspend fun load() {
         _playlists.value = store.load()
+        _tombstones.value = tombStore.load()
+    }
+
+    /** Playlists plus deletion records, as other devices see them. */
+    fun summaries(): List<PlaylistSummary> =
+        _playlists.value.map { it.summary() } +
+            _tombstones.value.map { (id, at) -> PlaylistSummary(id, "", PlaylistType.AUDIO, 0, 0, at, sync = true, deleted = true) }
+
+    fun setSync(id: String, on: Boolean) = mutate(id) { it.copy(sync = on) }
+
+    /** Another device deleted this synced playlist at [at]: remove it unless it was changed here since. */
+    fun applyRemoteDelete(id: String, at: Long): Boolean {
+        val existing = get(id) ?: return false
+        if (existing.updatedAt > at) return false
+        _playlists.update { list -> list.filterNot { it.id == id } }
+        _tombstones.update { it + (id to at) }
+        persist()
+        persistTombs()
+        return true
     }
 
     fun get(id: String): Playlist? = _playlists.value.firstOrNull { it.id == id }
@@ -45,7 +76,12 @@ class PlaylistRepository(storage: TextStorage, private val scope: CoroutineScope
     fun rename(id: String, name: String) = mutate(id) { it.copy(name = name.trim().ifBlank { it.name }) }
 
     fun delete(id: String) {
+        val existing = get(id)
         _playlists.update { list -> list.filterNot { it.id == id } }
+        if (existing?.sync == true) {
+            _tombstones.update { it + (id to currentTimeMillis()) }
+            persistTombs()
+        }
         persist()
     }
 
@@ -63,11 +99,15 @@ class PlaylistRepository(storage: TextStorage, private val scope: CoroutineScope
         else p.copy(entries = p.entries.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    /** Insert or replace (used when a playlist arrives from another device). */
+    /** Insert or replace (used when a playlist arrives from another device). Keeps its timestamp. */
     fun upsert(playlist: Playlist) {
         _playlists.update { list ->
             if (list.any { it.id == playlist.id }) list.map { if (it.id == playlist.id) playlist else it }
             else list + playlist
+        }
+        if (_tombstones.value.containsKey(playlist.id)) {
+            _tombstones.update { it - playlist.id }
+            persistTombs()
         }
         persist()
     }
@@ -81,5 +121,9 @@ class PlaylistRepository(storage: TextStorage, private val scope: CoroutineScope
 
     private fun persist() {
         scope.launch { store.save { _playlists.value } }
+    }
+
+    private fun persistTombs() {
+        scope.launch { tombStore.save { _tombstones.value } }
     }
 }

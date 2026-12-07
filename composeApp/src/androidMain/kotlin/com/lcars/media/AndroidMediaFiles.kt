@@ -42,6 +42,14 @@ class AndroidMediaFiles(private val context: Context, private val mediaRoot: Fil
         }
     }
 
+    override suspend fun delete(item: MediaItem): Boolean = withContext(Dispatchers.IO) {
+        if (item.location.startsWith("content://") || item.location.startsWith("http")) return@withContext false
+        val file = File(item.location)
+        // Safety: only files inside LCARS Media's own folder are ever deleted.
+        if (!file.canonicalPath.startsWith(mediaRoot.canonicalPath)) return@withContext false
+        file.exists() && file.delete()
+    }
+
     override suspend fun save(entry: PlaylistEntry, input: ByteReadChannel, onProgress: (Long) -> Unit): MediaItem =
         withContext(Dispatchers.IO) {
             val dir = File(mediaRoot, entry.kind.name).apply { mkdirs() }

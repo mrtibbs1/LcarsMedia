@@ -37,10 +37,13 @@ import com.lcars.media.ui.components.LcarsPanel
 import com.lcars.media.ui.components.LcarsPill
 import com.lcars.media.ui.components.LcarsProgress
 import com.lcars.media.ui.components.LcarsTextField
+import com.lcars.media.ui.components.LcarsTransferChannel
 import com.lcars.media.ui.components.SectionLabel
 import com.lcars.media.ui.components.SmallText
 import com.lcars.media.ui.theme.Lcars
 import com.lcars.media.ui.theme.lcarsStyle
+import com.lcars.media.util.currentTimeMillis
+import com.lcars.media.util.formatAgo
 import com.lcars.media.util.formatBytes
 
 @Composable
@@ -54,6 +57,8 @@ fun TransferScreen(c: AppController, compact: Boolean) {
     val t by c.transfer.state.collectAsState()
     val local by c.playlists.playlists.collectAsState()
     val online by c.serverOnline.collectAsState()
+    val settings by c.settings.collectAsState()
+    val syncStatus by c.sync.status.collectAsState()
     var includeMedia by remember { mutableStateOf(true) }
     var manual by remember { mutableStateOf("") }
     val addresses = remember { p.localAddresses() }
@@ -89,6 +94,46 @@ fun TransferScreen(c: AppController, compact: Boolean) {
             SmallText(p.usbHelp)
         }
 
+        LcarsPanel("All devices", Lcars.Sky, Modifier.fillMaxWidth()) {
+            SmallText(
+                "${discovered.size} OTHER LCARS DEVICE${if (discovered.size == 1) "" else "S"} ON THIS NETWORK  ·  " +
+                    "AUTO-SYNC PLAYLISTS STAY IDENTICAL, MEDIA FILES INCLUDED, ON EVERY ONE OF THEM",
+                Lcars.Sky,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LcarsPill(
+                    if (settings.autoSync) "Auto-sync: on" else "Auto-sync: paused",
+                    Lcars.Sky,
+                    selected = settings.autoSync,
+                    height = 30.dp,
+                ) { c.updateSettings { it.copy(autoSync = !it.autoSync) } }
+                LcarsPill(
+                    if (syncStatus.running) "Syncing" else "Sync now",
+                    Lcars.Gold,
+                    enabled = !syncStatus.running && discovered.isNotEmpty(),
+                    height = 30.dp,
+                ) { c.sync.syncNow() }
+                SmallText(
+                    if (syncStatus.lastRun == 0L) "NOT SYNCED YET"
+                    else "LAST SYNC ${formatAgo(syncStatus.lastRun, currentTimeMillis())}  ·  ${syncStatus.message.uppercase()}",
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            if (local.isEmpty()) SmallText("CREATE A PLAYLIST FIRST IN PLAYLISTS")
+            local.forEach { pl ->
+                AllDevicesRow(
+                    title = pl.name,
+                    detail = "${pl.type.name}  ·  ${pl.entries.size} ITEMS  ·  ${formatBytes(pl.entries.sumOf { it.sizeBytes })}",
+                    synced = pl.sync,
+                    canSend = !busy && discovered.isNotEmpty(),
+                    onToggleSync = { c.playlists.setSync(pl.id, !pl.sync) },
+                    onSendAll = { c.transfer.sendToAll(pl, includeMedia) },
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+
         linked?.let { d ->
             LcarsPanel(
                 "Linked: ${d.name}",
@@ -113,8 +158,8 @@ fun TransferScreen(c: AppController, compact: Boolean) {
                     Spacer(Modifier.weight(1f))
                     LcarsPill("Refresh", Lcars.Bluey, height = 26.dp, enabled = !busy) { c.transfer.refreshRemote() }
                 }
-                if (remote.isEmpty()) SmallText("NO PLAYLISTS ON THE LINKED DEVICE")
-                remote.forEach { s ->
+                if (remote.none { !it.deleted }) SmallText("NO PLAYLISTS ON THE LINKED DEVICE")
+                remote.filter { !it.deleted }.forEach { s ->
                     TransferRow(
                         title = s.name,
                         detail = "${s.type.name}  ·  ${s.count} ITEMS  ·  ${formatBytes(s.totalBytes)}",
@@ -141,6 +186,13 @@ fun TransferScreen(c: AppController, compact: Boolean) {
         }
 
         LcarsPanel("Transfer status", Lcars.Butterscotch, Modifier.fillMaxWidth()) {
+            LcarsTransferChannel(
+                leftName = p.deviceName,
+                rightName = linked?.name ?: "No link",
+                active = t.active,
+                reverse = t.stage.startsWith("RECEIVING"),
+            )
+            Spacer(Modifier.height(10.dp))
             Text(t.stage, style = lcarsStyle(16.sp, if (t.active) Lcars.Gold else Lcars.Butterscotch))
             if (t.fileCount > 0) {
                 SmallText("FILE ${t.fileIndex} OF ${t.fileCount}: ${t.fileName.uppercase()}", Lcars.Moonlight)
@@ -172,6 +224,31 @@ private fun DeviceRow(d: RemoteDevice, isLinked: Boolean, enabled: Boolean, onCo
             SmallText("${d.via.label}  ·  ${d.host}")
         }
         LcarsPill(if (isLinked) "Linked" else "Link", Lcars.Tangerine, height = 30.dp, enabled = enabled && !isLinked, onClick = onConnect)
+        Spacer(Modifier.width(6.dp))
+    }
+}
+
+@Composable
+private fun AllDevicesRow(
+    title: String,
+    detail: String,
+    synced: Boolean,
+    canSend: Boolean,
+    onToggleSync: () -> Unit,
+    onSendAll: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(4.dp)).background(Lcars.Black),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(10.dp).fillMaxHeight().background(if (synced) Lcars.Sky else Lcars.Dim))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(title.uppercase(), style = lcarsStyle(14.sp, Lcars.Moonlight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SmallText(detail)
+        }
+        LcarsPill(if (synced) "Auto-sync on" else "Auto-sync off", Lcars.Sky, height = 30.dp, selected = synced, roundRight = false, onClick = onToggleSync)
+        Spacer(Modifier.width(3.dp))
+        LcarsPill("Send to all", Lcars.Gold, height = 30.dp, enabled = canSend, roundLeft = false, onClick = onSendAll)
         Spacer(Modifier.width(6.dp))
     }
 }

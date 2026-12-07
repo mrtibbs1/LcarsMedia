@@ -1,6 +1,9 @@
 package com.lcars.media.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -117,18 +120,22 @@ fun LcarsPill(
         topEnd = if (roundRight) r else square,
         bottomEnd = if (roundRight) r else square,
     )
-    val bg = when {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val target = when {
         !enabled -> Lcars.Dim
+        pressed -> Color.White
         selected -> Lcars.Moonlight
         else -> color
     }
+    val bg by animateColorAsState(target, tween(if (pressed) 40 else 260))
     Box(
         modifier
             .height(height)
             .defaultMinSize(minWidth = height * 1.4f)
             .clip(shape)
             .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -152,11 +159,21 @@ fun LcarsSideButton(
     compact: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val bg by animateColorAsState(
+        when {
+            pressed -> Color.White
+            selected -> Lcars.Moonlight
+            else -> color
+        },
+        tween(if (pressed) 40 else 300),
+    )
     Box(
         modifier
             .fillMaxWidth()
-            .background(if (selected) Lcars.Moonlight else color)
-            .clickable(onClick = onClick)
+            .background(bg)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 4.dp),
     ) {
         Text(code, style = lcarsStyle(9.sp, Lcars.Black.copy(alpha = 0.55f), FontWeight.Medium), modifier = Modifier.align(Alignment.TopStart))

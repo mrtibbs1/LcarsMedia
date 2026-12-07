@@ -66,6 +66,10 @@ class LibraryRepository(private val source: MediaLibrary, private val scope: Cor
         _items.update { list -> sort(list.filterNot { it.id == item.id || it.key == item.key } + item) }
     }
 
+    fun remove(item: MediaItem) {
+        _items.update { list -> list.filterNot { it.id == item.id } }
+    }
+
     fun find(key: String): MediaItem? = index().byKey[key]
 
     /** Matches a portable playlist entry to a local file: exact key first, then file name. */

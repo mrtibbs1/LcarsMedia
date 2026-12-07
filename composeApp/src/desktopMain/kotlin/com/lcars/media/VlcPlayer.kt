@@ -54,6 +54,9 @@ class VlcPlayer : PlayerController {
     private var pendingSeek = 0L
     private var ended = false
     private var error: String? = null
+    private var shuffle = false
+    private var repeat = false
+    private var volume = 100
 
     @Volatile private var frameW = 0
     @Volatile private var frameH = 0
@@ -122,6 +125,7 @@ class VlcPlayer : PlayerController {
             pendingSeek = 0
         }
         if (speed != 1f) p.controls().setRate(speed)
+        p.audio().setVolume(volume)
         publish()
     }
 
@@ -136,9 +140,19 @@ class VlcPlayer : PlayerController {
         publish()
     }
 
+    /** Next index after the current one, honouring shuffle and repeat; null = stop at the end. */
+    private fun nextIndex(): Int? = when {
+        queue.isEmpty() -> null
+        shuffle && queue.size > 1 -> (queue.indices - index).random()
+        index < queue.lastIndex -> index + 1
+        repeat -> 0
+        else -> null
+    }
+
     private fun advance() {
-        if (index < queue.lastIndex) {
-            index++
+        val n = nextIndex()
+        if (n != null) {
+            index = n
             startCurrent(0)
         } else {
             publish()
@@ -163,10 +177,9 @@ class VlcPlayer : PlayerController {
     }
 
     override fun next() {
-        if (index < queue.lastIndex) {
-            index++
-            startCurrent(0)
-        }
+        val n = nextIndex() ?: return
+        index = n
+        startCurrent(0)
     }
 
     override fun previous() {
@@ -200,6 +213,22 @@ class VlcPlayer : PlayerController {
         publish()
     }
 
+    override fun setShuffle(on: Boolean) {
+        shuffle = on
+        publish()
+    }
+
+    override fun setRepeat(on: Boolean) {
+        repeat = on
+        publish()
+    }
+
+    override fun setVolume(percent: Int) {
+        volume = percent.coerceIn(0, 100)
+        player?.audio()?.setVolume(volume)
+        publish()
+    }
+
     override fun release() {
         scope.cancel()
         runCatching { player?.controls()?.stop() }
@@ -221,6 +250,9 @@ class VlcPlayer : PlayerController {
             queue = queue,
             index = index,
             error = error,
+            shuffle = shuffle,
+            repeat = repeat,
+            volume = volume,
         )
     }
 

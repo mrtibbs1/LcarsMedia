@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.lcars.media.model.MediaItem
 import com.lcars.media.model.PlaylistEntry
+import com.lcars.media.model.PodcastSettings
 import com.lcars.media.player.PlayerController
 import com.lcars.media.sync.RemoteDevice
 import io.ktor.utils.io.ByteReadChannel
@@ -29,6 +30,9 @@ interface MediaLibrary {
 interface MediaFiles {
     suspend fun copyTo(item: MediaItem, out: ByteWriteChannel, onProgress: (Long) -> Unit = {})
     suspend fun save(entry: PlaylistEntry, input: ByteReadChannel, onProgress: (Long) -> Unit = {}): MediaItem
+
+    /** Deletes a file LCARS Media downloaded or received. Never touches the user's own media folders. */
+    suspend fun delete(item: MediaItem): Boolean
 }
 
 /** Finds other LCARS Media apps on the local network (mDNS / DNS-SD). */
@@ -57,6 +61,15 @@ interface Platform {
     val usb: UsbBridge?
     val usbHelp: String
     fun localAddresses(): List<String>
+
+    /** Android: background checks with WorkManager. Windows: checks run while the app is open. */
+    fun schedulePodcastUpdates(settings: PodcastSettings) {}
+
+    /** Full-screen video: Windows fills the screen, Android hides the status and navigation bars. */
+    fun setFullscreen(on: Boolean) {}
+
+    /** False on mobile data, so "Wi-Fi only" can skip automatic downloads. */
+    fun isUnmeteredNetwork(): Boolean = true
 
     @Composable
     fun VideoSurface(modifier: Modifier)

@@ -23,7 +23,7 @@ shared. Only playback, file access and device discovery are written per platform
 1. Create a new repository on GitHub and upload this folder (or `git push` it).
 2. Open the **Actions** tab. The **Build LCARS Media** workflow runs automatically (about 10 minutes).
 3. Open the finished run and download:
-   * **LCARSMedia-Windows**: `LCARSMedia-1.0.0.exe` (installer), `.msi`, and `LCARSMedia-portable-windows.zip`
+   * **LCARSMedia-Windows**: `LCARSMedia-1.3.0.exe` (installer), `.msi`, and `LCARSMedia-portable-windows.zip`
      (unzip and run `LCARSMedia.exe`, no install needed)
    * **LCARSMedia-Android**: `LCARSMedia-android.apk` (copy it to the phone and open it; allow "install unknown apps")
 
@@ -60,11 +60,40 @@ to a playlist. On Windows, **Folders** chooses which folders are scanned. Anythi
 "podcast" is filed as a podcast, "audiobook" (or an `.m4b` file) as an audiobook, and video files as video.
 Podcasts › **Feeds**: paste an RSS URL, then **Stream** or **Get** (download) episodes.
 
+**Automatic podcast downloads and storage periods.** In Podcasts › Feeds, tap a pill to cycle through its options:
+
+| Setting | Options | Applies to |
+|---|---|---|
+| **Check every** | 1, 3, 6, 12, 24 h | all podcasts |
+| **Wi-Fi only** (Android) | Wi-Fi only / Wi-Fi + mobile data | all podcasts |
+| **Auto-download** | off, newest 1, 3, 5, 10 | each show |
+| **Keep** | 1, 3, 7, 14, 30 days, forever | each show |
+| **Delete when played** | on / off | each show |
+
+* New episodes download automatically when a check is due. **Check now** runs one immediately.
+* Downloaded episodes show when they will be deleted. Press **Keep** on an episode to keep it forever,
+  or **Del** to delete it now.
+* An episode that has been deleted is not downloaded again.
+* Only episodes LCARS Media downloaded are deleted, never files in your own music folders, and never the
+  episode that is playing.
+* Android checks in the background even when the app is closed. Windows checks while the app is open.
+
 **Playlists**: **New audio** or **New video**, then add from the Library. Reorder with Up/Dn, remove with Del,
 and use Play, Shuffle or Rename.
 
-**Now Playing**: big LCARS display, seek bar, Prev / Play / Next. Podcasts and audiobooks get ±30 s and speed buttons and
-reopen where you stopped. Video gets ±10 s.
+**Now Playing**
+* *Audio:* a circular visualizer (rotating ring of level bars, sensor sweep, beat-pulsing core), a waveform seek bar
+  (tap or drag), Up next, Shuffle, Repeat and a volume meter. Podcasts and audiobooks also get a speed control and
+  reopen where you stopped.
+* *Video:* the picture sits in LCARS corner brackets with channel and timecode readouts. Controls fade away after
+  2.5 seconds and come back when you move the mouse or tap. It has a scrub bar, ±10 s, volume and **Full screen**.
+
+**Animations**
+* Startup sequence: elbows sweep out, bars extend, sidebar buttons drop in, the title types itself in.
+* Changing screens: a coloured band sweeps across, the header changes colour, list rows slide in one by one.
+* Buttons flash white when pressed. Sidebar indicator lights blink and some bars breathe gently.
+* Transfer: chevrons stream between the two devices while files move.
+* Red alert: the frame flashes red with an alert banner when a link, transfer or playback fails.
 
 **Transfer**
 1. Open LCARS Media on both devices.
@@ -75,6 +104,20 @@ reopen where you stopped. Video gets ±10 s.
      **Connect Android via USB** in the Windows app. Accept the prompt on the phone. The phone app opens by itself.
 3. Choose **Copy media files** (sends only the files the other side is missing) or **Playlist only**.
 4. **Receive** pulls a playlist from the other device; **Send** pushes one of yours.
+
+**Several PCs and phones.** Install LCARS Media on as many devices as you like; each one appears on the others'
+Transfer and Remote screens. Give each device its own name (phone: Settings › About phone › Device name; Windows:
+Settings › System › About › Rename this PC).
+
+* **Send to all** (Transfer › All devices): pushes a playlist, and any files they're missing, to every device on the
+  network in one go.
+* **Auto-sync**: switch a playlist to *Auto-sync* (in Playlists or Transfer › All devices) and every LCARS device on
+  the network keeps an identical copy, media files included. Adding, removing, reordering, renaming and deleting all
+  spread to the others; the newest change wins. Sync runs every 2 minutes, a few seconds after you change a synced
+  playlist, and when you press **Sync now**. **Auto-sync: paused** stops it on this device.
+* **Remote**: pick another device to see what it's playing and control it (play/pause, seek, ±30 s, next/previous,
+  shuffle, repeat, volume), or browse its library and playlists and start something on it. Each device can switch
+  **remote allowed / blocked** for itself.
 
 Where received files go:
 * Windows: `%USERPROFILE%\LCARS Media\<MUSIC|PODCAST|AUDIOBOOK|VIDEO>`
@@ -101,9 +144,8 @@ Sync protocol (port 47810, plain HTTP + JSON) is documented at the top of `sync/
 ## Customising the look
 
 * Colours: `ui/theme/LcarsTheme.kt` (`Lcars` object).
-* Font: LCARS uses a tall condensed face. For the authentic look, add **Antonio** (free, Google Fonts) as a Compose
-  resource (`composeApp/src/commonMain/composeResources/font/antonio.ttf`) and point `LcarsFont` at it. Until then the
-  system sans-serif is narrowed slightly.
+* Font: **Antonio** (SIL Open Font License) is downloaded from Google Fonts automatically the first time you build,
+  into `composeApp/src/commonMain/composeResources/font`. The build needs internet access the first time.
 
 ## Notes and limits
 

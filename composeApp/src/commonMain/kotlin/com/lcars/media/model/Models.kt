@@ -69,12 +69,56 @@ data class Playlist(
     val type: PlaylistType = PlaylistType.AUDIO,
     val entries: List<PlaylistEntry> = emptyList(),
     val updatedAt: Long = 0,
+    /** Auto-sync: kept identical on every LCARS device on the network. */
+    val sync: Boolean = false,
 )
 
+/** Per-device switches. */
 @Serializable
-data class PodcastFeed(val url: String, val title: String)
+data class DeviceSettings(
+    val allowRemoteControl: Boolean = true,
+    val autoSync: Boolean = true,
+)
+
+/**
+ * A podcast subscription and its storage rules.
+ * [keepLatest] newest episodes are downloaded automatically when [autoDownload] is on.
+ * Downloaded episodes are deleted after [retentionDays] days (0 = keep forever), and right after
+ * being played when [deleteWhenPlayed] is on. Episodes marked "Keep" are never deleted automatically.
+ */
+@Serializable
+data class PodcastFeed(
+    val url: String,
+    val title: String,
+    val autoDownload: Boolean = true,
+    val keepLatest: Int = 3,
+    val retentionDays: Int = 7,
+    val deleteWhenPlayed: Boolean = false,
+)
+
+/** One downloaded episode, remembered so it is not downloaded twice and so it can expire. */
+@Serializable
+data class DownloadRecord(
+    val feedUrl: String,
+    val audioUrl: String,
+    val fileName: String,
+    val title: String,
+    val downloadedAt: Long,
+    val played: Boolean = false,
+    val keep: Boolean = false,
+    val removed: Boolean = false,
+)
+
+/** How often to look for new episodes. */
+@Serializable
+data class PodcastSettings(
+    val checkEveryHours: Int = 6,
+    val wifiOnly: Boolean = true,
+    val lastCheck: Long = 0,
+)
 
 data class PodcastEpisode(
+    val feedUrl: String,
     val feedTitle: String,
     val title: String,
     val audioUrl: String,

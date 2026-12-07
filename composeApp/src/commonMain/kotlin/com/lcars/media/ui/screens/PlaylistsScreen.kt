@@ -44,6 +44,7 @@ import com.lcars.media.ui.components.LcarsPanel
 import com.lcars.media.ui.components.LcarsPill
 import com.lcars.media.ui.components.LcarsTextField
 import com.lcars.media.ui.components.SmallText
+import com.lcars.media.ui.components.enterSlide
 import com.lcars.media.ui.theme.Lcars
 import com.lcars.media.ui.theme.kindColor
 import com.lcars.media.ui.theme.lcarsStyle
@@ -107,11 +108,11 @@ private fun PlaylistList(
         Spacer(Modifier.height(8.dp))
         if (playlists.isEmpty()) SmallText("NO PLAYLISTS ON FILE")
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(playlists, key = { it.id }) { p ->
+            itemsIndexed(playlists, key = { _, it -> it.id }) { i, p ->
                 val color = typeColor(p.type)
                 val active = p.id == selectedId
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp)
+                    Modifier.fillMaxWidth().height(48.dp).enterSlide(i)
                         .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 4.dp, bottomEnd = 4.dp))
                         .background(if (active) color.copy(alpha = 0.25f) else Lcars.Black)
                         .clickable { onSelect(p.id) },
@@ -148,6 +149,7 @@ private fun PlaylistDetail(
             "${playlist.type.name} PLAYLIST  ·  ${playlist.entries.size} ITEMS  ·  " +
                 "${formatDuration(playlist.entries.sumOf { it.durationMs })}  ·  ${formatBytes(playlist.entries.sumOf { it.sizeBytes })}",
         )
+        if (playlist.sync) SmallText("AUTO-SYNC: KEPT IDENTICAL ON EVERY LCARS DEVICE ON THIS NETWORK", Lcars.Sky)
         val missing = resolved.count { it == null }
         if (missing > 0) SmallText("$missing ITEMS NOT ON THIS DEVICE — RECEIVE THEM IN TRANSFER", Lcars.Mars)
         Spacer(Modifier.height(8.dp))
@@ -162,6 +164,12 @@ private fun PlaylistDetail(
                 onPlayed(playable.first())
             }
             LcarsPill("Rename", Lcars.Butterscotch, height = 32.dp) { renaming = true }
+            LcarsPill(
+                if (playlist.sync) "Auto-sync: on" else "Auto-sync: off",
+                Lcars.Sky,
+                height = 32.dp,
+                selected = playlist.sync,
+            ) { c.playlists.setSync(playlist.id, !playlist.sync) }
             LcarsPill(if (confirmDelete) "Confirm delete" else "Delete", Lcars.Mars, height = 32.dp) {
                 if (confirmDelete) {
                     c.playlists.delete(playlist.id)
@@ -177,6 +185,7 @@ private fun PlaylistDetail(
             itemsIndexed(playlist.entries, key = { i, e -> "$i|${e.key}" }) { i, entry ->
                 val item = resolved.getOrNull(i)
                 EntryRow(
+                    modifier = Modifier.enterSlide(i),
                     index = i,
                     entry = entry,
                     available = item != null,
@@ -213,6 +222,7 @@ private fun PlaylistDetail(
 
 @Composable
 private fun EntryRow(
+    modifier: Modifier,
     index: Int,
     entry: PlaylistEntry,
     available: Boolean,
@@ -225,7 +235,7 @@ private fun EntryRow(
 ) {
     val color = if (available) kindColor(entry.kind) else Lcars.Dim
     Row(
-        Modifier.fillMaxWidth().height(50.dp)
+        modifier.fillMaxWidth().height(50.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(Lcars.Black)
             .clickable(enabled = available, onClick = onPlay),

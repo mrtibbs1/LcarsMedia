@@ -49,6 +49,7 @@ import com.lcars.media.ui.components.LcarsDialog
 import com.lcars.media.ui.components.LcarsPill
 import com.lcars.media.ui.components.LcarsTextField
 import com.lcars.media.ui.components.SmallText
+import com.lcars.media.ui.components.enterSlide
 import com.lcars.media.ui.theme.Lcars
 import com.lcars.media.ui.theme.kindColor
 import com.lcars.media.ui.theme.lcarsStyle
@@ -90,7 +91,7 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
         Spacer(Modifier.height(8.dp))
 
         if (kind == MediaKind.PODCAST && feedsMode) {
-            PodcastFeeds(c, Modifier.weight(1f), onPlayed)
+            PodcastFeedsView(c, Modifier.weight(1f), onPlayed)
         } else {
             val filtered = remember(items, kind, query) {
                 items.filter { item ->
@@ -114,6 +115,7 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
                     itemsIndexed(filtered, key = { _, item -> item.id }) { i, item ->
                         MediaRow(
                             item = item,
+                            modifier = Modifier.enterSlide(i),
                             active = player.current?.id == item.id,
                             onClick = {
                                 c.playback.playList(filtered, i)
@@ -141,13 +143,14 @@ private fun emptyHint(kind: MediaKind, desktop: Boolean): String = when {
 fun MediaRow(
     item: MediaItem,
     active: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onAdd: (() -> Unit)?,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val color = kindColor(item.kind)
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(54.dp)
             .clip(RoundedCornerShape(topStart = 27.dp, bottomStart = 27.dp, topEnd = 4.dp, bottomEnd = 4.dp))
@@ -239,108 +242,5 @@ private fun FoldersDialog(c: AppController, onDismiss: () -> Unit) {
             }
             LcarsPill("Done", Lcars.Gray, onClick = onDismiss)
         }
-    }
-}
-
-@Composable
-private fun PodcastFeeds(c: AppController, modifier: Modifier, onPlayed: (MediaItem) -> Unit) {
-    val feeds by c.podcasts.feeds.collectAsState()
-    val episodes by c.podcasts.episodes.collectAsState()
-    val busy by c.podcasts.busy.collectAsState()
-    val message by c.podcasts.message.collectAsState()
-    val downloads by c.podcasts.downloads.collectAsState()
-    val items by c.library.items.collectAsState()
-    val onDevice = remember(items) {
-        items.filter { it.kind == MediaKind.PODCAST }.associateBy { it.fileName.lowercase() }
-    }
-    var url by remember { mutableStateOf("") }
-    var selectedUrl by remember { mutableStateOf<String?>(null) }
-    val feed = feeds.firstOrNull { it.url == selectedUrl } ?: feeds.firstOrNull()
-
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val subscribe = {
-                c.podcasts.subscribe(url)
-                url = ""
-            }
-            LcarsTextField(url, { url = it }, "Podcast RSS feed URL", Modifier.weight(1f), onDone = subscribe)
-            LcarsPill(if (busy) "Working" else "Subscribe", Lcars.Butterscotch, enabled = !busy && url.isNotBlank(), onClick = subscribe)
-        }
-        message?.let { SmallText(it.uppercase(), Lcars.Peach, Modifier.padding(top = 4.dp)) }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            feeds.forEach { f ->
-                LcarsPill(f.title, Lcars.Peach, selected = feed?.url == f.url, height = 30.dp) { selectedUrl = f.url }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        if (feed == null) {
-            EmptyNote("No subscriptions. Paste a podcast RSS feed URL above.")
-            return@Column
-        }
-        LaunchedEffect(feed.url) { if (episodes[feed.url] == null) c.podcasts.refresh(feed) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(feed.title.uppercase(), style = lcarsStyle(14.sp, Lcars.Butterscotch), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            LcarsPill("Refresh", Lcars.Bluey, height = 28.dp, enabled = !busy) { c.podcasts.refresh(feed) }
-            LcarsPill("Unsubscribe", Lcars.Mars, height = 28.dp) {
-                c.podcasts.unsubscribe(feed)
-                selectedUrl = null
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        val list = episodes[feed.url].orEmpty()
-        if (list.isEmpty()) EmptyNote(if (busy) "Retrieving episodes" else "No episodes")
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(list, key = { it.audioUrl }) { ep ->
-                EpisodeRow(
-                    ep = ep,
-                    local = onDevice[episodeFileName(ep).lowercase()],
-                    progress = downloads[ep.audioUrl],
-                    onPlayLocal = { item ->
-                        c.playback.playList(listOf(item))
-                        onPlayed(item)
-                    },
-                    onStream = {
-                        val item = c.podcasts.streamItem(ep)
-                        c.playback.playList(listOf(item))
-                        onPlayed(item)
-                    },
-                    onDownload = { c.podcasts.download(ep) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EpisodeRow(
-    ep: PodcastEpisode,
-    local: MediaItem?,
-    progress: Float?,
-    onPlayLocal: (MediaItem) -> Unit,
-    onStream: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().height(58.dp)
-            .clip(RoundedCornerShape(topStart = 29.dp, bottomStart = 29.dp, topEnd = 4.dp, bottomEnd = 4.dp))
-            .background(Lcars.Panel),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(22.dp).fillMaxHeight().background(if (local != null) Lcars.Gold else Lcars.Butterscotch))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(ep.title, style = lcarsStyle(14.sp, Lcars.Moonlight, FontWeight.SemiBold, 0.4.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            SmallText("${ep.published}  ·  ${formatDuration(ep.durationMs)}${if (local != null) "  ·  ON DEVICE" else ""}")
-        }
-        when {
-            progress != null -> Text("${(progress * 100).toInt()}%", style = lcarsStyle(14.sp, Lcars.Gold), modifier = Modifier.padding(end = 12.dp))
-            local != null -> LcarsPill("Play", Lcars.Gold, height = 30.dp) { onPlayLocal(local) }
-            else -> {
-                LcarsPill("Stream", Lcars.Peach, height = 30.dp, onClick = onStream)
-                Spacer(Modifier.width(4.dp))
-                LcarsPill("Get", Lcars.Butterscotch, height = 30.dp, onClick = onDownload)
-            }
-        }
-        Spacer(Modifier.width(8.dp))
     }
 }

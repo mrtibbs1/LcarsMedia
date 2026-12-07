@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
-val appVersion = "1.0.0"
+val appVersion = "1.3.0"
 
 kotlin {
     androidTarget {
@@ -25,6 +25,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.components.resources)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.server.core)
@@ -42,6 +43,7 @@ kotlin {
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.session)
             implementation(libs.androidx.media3.ui)
+            implementation(libs.androidx.work.runtime)
         }
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
@@ -49,6 +51,48 @@ kotlin {
             implementation(libs.vlcj)
             implementation(libs.jmdns)
         }
+    }
+}
+
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "com.lcars.media.resources"
+    generateResClass = always
+}
+
+// ── LCARS font ────────────────────────────────────────────────────────────────
+// Antonio (SIL Open Font License) is downloaded from Google Fonts the first time you build,
+// into src/commonMain/composeResources/font. Delete that folder to fetch it again.
+val lcarsFontDir: File = layout.projectDirectory.dir("src/commonMain/composeResources/font").asFile
+val downloadLcarsFont by tasks.registering {
+    description = "Downloads the Antonio font used for the LCARS look"
+    outputs.dir(lcarsFontDir)
+    onlyIf { !File(lcarsFontDir, "antonio_bold.ttf").exists() }
+    doLast {
+        lcarsFontDir.mkdirs()
+        val connection = java.net.URI("https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700")
+            .toURL().openConnection()
+        connection.setRequestProperty("User-Agent", "curl/8.4.0") // plain clients are served .ttf files
+        val css = connection.getInputStream().use { it.readBytes().decodeToString() }
+        val names = mapOf("400" to "antonio_regular", "600" to "antonio_semibold", "700" to "antonio_bold")
+        Regex("""font-weight:\s*(\d+);[^}]*?url\((https://[^)]+)\)\s*format\('truetype'\)""").findAll(css).forEach { m ->
+            val name = names[m.groupValues[1]] ?: return@forEach
+            java.net.URI(m.groupValues[2]).toURL().openStream().use { input ->
+                File(lcarsFontDir, "$name.ttf").outputStream().use { input.copyTo(it) }
+            }
+        }
+        names.values.forEach {
+            if (!File(lcarsFontDir, "$it.ttf").exists()) {
+                error("Could not download the Antonio font ($it.ttf). Check the internet connection and build again.")
+            }
+        }
+    }
+}
+tasks.configureEach {
+    if (name != "downloadLcarsFont" &&
+        (name.contains("ComposeResources") || name.contains("ResourceAccessors") || name.contains("ComposeResClass"))
+    ) {
+        dependsOn(downloadLcarsFont)
     }
 }
 
@@ -60,7 +104,7 @@ android {
         applicationId = "com.lcars.media"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = 4
         versionName = appVersion
     }
     compileOptions {

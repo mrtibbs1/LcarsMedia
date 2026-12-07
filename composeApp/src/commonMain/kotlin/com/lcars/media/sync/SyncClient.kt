@@ -66,6 +66,39 @@ class SyncClient {
         }
     }
 
+    suspend fun deletePlaylist(d: RemoteDevice, id: String, at: Long) {
+        http.post(d.url("/lcars/import/delete")) {
+            parameter("id", id)
+            parameter("at", at)
+        }
+    }
+
+    // ── Remote control ──
+    suspend fun remoteState(d: RemoteDevice): RemoteState = http.get(d.url("/lcars/remote/state")).body()
+
+    suspend fun remoteCommand(d: RemoteDevice, command: RemoteCommand) {
+        http.post(d.url("/lcars/remote/command")) {
+            contentType(ContentType.Application.Json)
+            setBody(command)
+        }
+    }
+
+    suspend fun remoteLibrary(d: RemoteDevice): List<RemoteItem> = http.get(d.url("/lcars/remote/library")).body()
+
+    suspend fun remotePlay(d: RemoteDevice, request: RemotePlay) {
+        http.post(d.url("/lcars/remote/play")) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
+    suspend fun remotePlayPlaylist(d: RemoteDevice, request: RemotePlayPlaylist) {
+        http.post(d.url("/lcars/remote/playlist")) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+    }
+
     suspend fun sendPlaylist(d: RemoteDevice, playlist: Playlist) {
         http.post(d.url("/lcars/import/playlist")) {
             contentType(ContentType.Application.Json)

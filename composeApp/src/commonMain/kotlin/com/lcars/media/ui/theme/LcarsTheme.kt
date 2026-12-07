@@ -7,10 +7,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.lcars.media.model.MediaKind
+import com.lcars.media.resources.Res
+import com.lcars.media.resources.antonio_bold
+import com.lcars.media.resources.antonio_regular
+import com.lcars.media.resources.antonio_semibold
+import org.jetbrains.compose.resources.Font
 
 /** Picard-era (2399) LCARS palette: cooler blues and lilacs with warm orange accents on deep navy. */
 object Lcars {
@@ -32,21 +36,21 @@ object Lcars {
     val Dim = Color(0xFF2E3348)
 }
 
-/** Narrow, tall lettering. Drop the Antonio font into the project to get the exact LCARS face (see README). */
-val LcarsFont: FontFamily = FontFamily.SansSerif
+/** Antonio: the tall, condensed LCARS face. Set by [LcarsTheme]; system sans-serif until then. */
+var LcarsFont: FontFamily = FontFamily.SansSerif
+    private set
 
 fun lcarsStyle(
     size: TextUnit,
     color: Color = Lcars.Moonlight,
     weight: FontWeight = FontWeight.Bold,
-    spacing: TextUnit = 1.2.sp,
+    spacing: TextUnit = 1.6.sp,
 ) = TextStyle(
     fontFamily = LcarsFont,
     fontSize = size,
     color = color,
     fontWeight = weight,
     letterSpacing = spacing,
-    textGeometricTransform = TextGeometricTransform(scaleX = 0.88f),
 )
 
 fun kindColor(kind: MediaKind): Color = when (kind) {
@@ -58,6 +62,11 @@ fun kindColor(kind: MediaKind): Color = when (kind) {
 
 @Composable
 fun LcarsTheme(content: @Composable () -> Unit) {
+    LcarsFont = FontFamily(
+        Font(Res.font.antonio_regular, FontWeight.Normal),
+        Font(Res.font.antonio_semibold, FontWeight.SemiBold),
+        Font(Res.font.antonio_bold, FontWeight.Bold),
+    )
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Lcars.Tangerine,
