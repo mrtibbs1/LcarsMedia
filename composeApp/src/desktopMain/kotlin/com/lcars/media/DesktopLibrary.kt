@@ -5,7 +5,11 @@ import com.lcars.media.model.MediaKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.awt.KeyboardFocusManager
 import javax.swing.JFileChooser
+import javax.swing.SwingUtilities
+import kotlin.coroutines.resume
 
 internal val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "wav", "wma", "aiff", "alac")
 internal val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "wmv", "3gp", "ts", "mpg", "mpeg")
@@ -37,17 +41,32 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
     }
 
     override suspend fun pickAndAddFolder(): Boolean {
-        // Runs on the Swing event thread (Dispatchers.Main on desktop); the dialog is modal.
-        val chooser = JFileChooser().apply {
-            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-            dialogTitle = "Add a media folder to LCARS Media"
-        }
-        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return false
-        val path = chooser.selectedFile?.absolutePath ?: return false
+        val path = chooseFolder() ?: return false
         if (path in folders) return false
         folders = folders + path
         saveFolders()
         return true
+    }
+
+    /**
+     * Shows the Windows folder picker. It is opened in its own Swing event, after the button click has
+     * finished: a modal dialog opened inside Compose's click handling runs a nested event loop that breaks
+     * the gesture coroutine ("Fatal exception in coroutines machinery").
+     */
+    private suspend fun chooseFolder(): String? = suspendCancellableCoroutine { cont ->
+        SwingUtilities.invokeLater {
+            val path = try {
+                val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+                val chooser = JFileChooser().apply {
+                    fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+                    dialogTitle = "Add a media folder to LCARS Media"
+                }
+                if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null
+            } catch (e: Exception) {
+                null
+            }
+            if (cont.isActive) cont.resume(path)
+        }
     }
 
     override fun removeFolder(path: String) {
