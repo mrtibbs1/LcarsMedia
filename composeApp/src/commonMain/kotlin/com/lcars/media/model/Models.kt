@@ -37,6 +37,8 @@ data class MediaItem(
     val fileName: String,
     val location: String,
     val mimeType: String = "",
+    /** Source folder path for the Folders view, e.g. "Videos/Trips/2024" ('/'-separated, no file name). */
+    val folder: String = "",
 ) {
     val key: String get() = mediaKey(fileName, sizeBytes)
 }

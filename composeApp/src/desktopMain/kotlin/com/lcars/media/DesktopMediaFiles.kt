@@ -76,6 +76,7 @@ class DesktopMediaFiles(private val mediaRoot: File) : MediaFiles {
                 sizeBytes = target.length(),
                 fileName = target.name,
                 location = target.absolutePath,
+                folder = "LCARS Media/${entry.kind.name}",
             )
         }
 }

@@ -94,6 +94,9 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
 
     private fun scanVideo(): List<MediaItem> {
         val uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        @Suppress("DEPRECATION")
+        val pathColumn = if (hasRelativePath) MediaStore.Video.Media.RELATIVE_PATH else MediaStore.Video.Media.DATA
         val cols = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.TITLE,
@@ -102,6 +105,7 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.MIME_TYPE,
             MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            pathColumn,
         )
         val result = mutableListOf<MediaItem>()
         context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
@@ -112,9 +116,17 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
             val iName = c.getColumnIndexOrThrow(cols[4])
             val iMime = c.getColumnIndexOrThrow(cols[5])
             val iBucket = c.getColumnIndexOrThrow(cols[6])
+            val iPath = c.getColumnIndex(pathColumn)
             while (c.moveToNext()) {
                 val name = c.getString(iName) ?: continue
                 val id = c.getLong(iId)
+                val rawPath = if (iPath >= 0) c.getString(iPath).orEmpty() else ""
+                // RELATIVE_PATH is "Movies/Trips/"; older Androids give the full file path instead.
+                val folder = if (hasRelativePath) {
+                    rawPath.trim('/')
+                } else {
+                    rawPath.substringBeforeLast('/', "").substringAfter("/storage/emulated/0/", "").trim('/')
+                }.ifBlank { c.getString(iBucket).orEmpty() }
                 result += MediaItem(
                     id = "ms:v:$id",
                     title = c.getString(iTitle)?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.'),
@@ -125,6 +137,7 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
                     fileName = name,
                     location = ContentUris.withAppendedId(uri, id).toString(),
                     mimeType = c.getString(iMime) ?: "",
+                    folder = folder,
                 )
             }
         }
@@ -171,6 +184,7 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
             sizeBytes = file.length(),
             fileName = file.name,
             location = file.absolutePath,
+            folder = "LCARS Media/" + (file.parentFile?.name ?: ""),
         )
     }
 }

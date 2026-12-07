@@ -85,14 +85,14 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
                 .onEnter { dir -> !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".") }
                 .filter { it.isFile && it.extension.lowercase() in MEDIA_EXTENSIONS }
                 .filter { seen.add(it.canonicalPath) }
-                .map(::toItem)
+                .map { toItem(it, root) }
                 .toList()
         }
         tags.save(items.map { it.location }.toSet())
         items
     }
 
-    private fun toItem(file: File): MediaItem {
+    private fun toItem(file: File, root: File): MediaItem {
         val ext = file.extension.lowercase()
         val path = file.absolutePath.lowercase()
         val info = if (ext in AUDIO_EXTENSIONS) tags.read(file) else null
@@ -121,6 +121,14 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
             sizeBytes = file.length(),
             fileName = file.name,
             location = file.absolutePath,
+            folder = folderPath(file, root),
         )
+    }
+
+    /** "<library folder name>/<subfolders…>" for the Folders view. */
+    private fun folderPath(file: File, root: File): String {
+        val parent = file.parentFile ?: return root.name
+        val relative = runCatching { parent.relativeTo(root).invariantSeparatorsPath }.getOrDefault("")
+        return if (relative.isBlank() || relative == ".") root.name else "${root.name}/$relative"
     }
 }
