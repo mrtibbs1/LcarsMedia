@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +62,8 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
     var kind by remember { mutableStateOf(MediaKind.MUSIC) }
     var query by remember { mutableStateOf("") }
     var feedsMode by remember { mutableStateOf(false) }
-    var videoFolders by remember { mutableStateOf(false) }
+    // Folders view, remembered per tab (Music, Audiobooks, Video).
+    var folderView by remember { mutableStateOf(emptySet<MediaKind>()) }
     var folderPath by remember { mutableStateOf(emptyList<String>()) }
     var addTarget by remember { mutableStateOf<List<MediaItem>?>(null) }
     var showFolders by remember { mutableStateOf(false) }
@@ -73,7 +75,10 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MediaKind.entries.forEach { k ->
-                LcarsPill(k.label, kindColor(k), selected = k == kind) { kind = k }
+                LcarsPill(k.label, kindColor(k), selected = k == kind) {
+                    kind = k
+                    folderPath = emptyList()
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -90,11 +95,16 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
                 LcarsPill("Feeds", Lcars.Butterscotch, selected = feedsMode, height = 30.dp) { feedsMode = true }
             }
         }
-        if (kind == MediaKind.VIDEO) {
+        if (kind in FOLDER_KINDS) {
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                LcarsPill("All videos", Lcars.Gold, selected = !videoFolders, height = 30.dp) { videoFolders = false }
-                LcarsPill("Folders", Lcars.Gold, selected = videoFolders, height = 30.dp) { videoFolders = true }
+                val on = kind in folderView
+                val allLabel = if (kind == MediaKind.AUDIOBOOK) "All audiobooks" else "All ${noun(kind, 2)}"
+                LcarsPill(allLabel, kindColor(kind), selected = !on, height = 30.dp) { folderView = folderView - kind }
+                LcarsPill("Folders", kindColor(kind), selected = on, height = 30.dp) {
+                    folderView = folderView + kind
+                    folderPath = emptyList()
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -108,7 +118,7 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
                         listOf(item.title, item.artist, item.album, item.fileName).any { it.contains(query, ignoreCase = true) })
                 }
             }
-            val folderMode = kind == MediaKind.VIDEO && videoFolders
+            val folderMode = kind in FOLDER_KINDS && kind in folderView
             // Folders view: the videos under the open folder (all levels), its subfolders and the videos directly in it.
             val inFolder = remember(filtered, folderMode, folderPath) {
                 if (folderMode) filtered.filter { folderSegments(it).take(folderPath.size) == folderPath } else filtered
@@ -149,7 +159,7 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    if (folderMode) "${subfolders.size} FOLDERS  ·  ${inFolder.size} VIDEOS" else "${filtered.size} RECORDS",
+                    if (folderMode) "${subfolders.size} FOLDERS  ·  ${inFolder.size} ${noun(kind, inFolder.size).uppercase()}" else "${filtered.size} RECORDS",
                     style = lcarsStyle(13.sp, kindColor(kind)),
                     modifier = Modifier.weight(1f),
                 )
@@ -165,7 +175,7 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(subfolders, key = { _, f -> "folder:${folderPath.joinToString("/")}/${f.first}" }) { i, (name, count) ->
-                        FolderRow(name, count, Modifier.enterSlide(i)) { folderPath = folderPath + name }
+                        FolderRow(name, "$count ${noun(kind, count)}", kindColor(kind), Modifier.enterSlide(i)) { folderPath = folderPath + name }
                     }
                     itemsIndexed(shown, key = { _, item -> item.id }) { i, item ->
                         MediaRow(
@@ -309,8 +319,21 @@ fun displayArtist(artist: String, album: String = ""): String =
 private fun folderSegments(item: MediaItem): List<String> =
     item.folder.split('/').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Other") }
 
+/** Tabs that offer a Folders view. Podcasts are organised by feed instead. */
+private val FOLDER_KINDS = setOf(MediaKind.MUSIC, MediaKind.AUDIOBOOK, MediaKind.VIDEO)
+
+private fun noun(kind: MediaKind, count: Int): String {
+    val one = when (kind) {
+        MediaKind.MUSIC -> "song"
+        MediaKind.VIDEO -> "video"
+        MediaKind.AUDIOBOOK -> "file"
+        MediaKind.PODCAST -> "episode"
+    }
+    return if (count == 1) one else one + "s"
+}
+
 @Composable
-private fun FolderRow(name: String, count: Int, modifier: Modifier, onOpen: () -> Unit) {
+private fun FolderRow(name: String, countText: String, color: Color, modifier: Modifier, onOpen: () -> Unit) {
     Row(
         modifier
             .fillMaxWidth()
@@ -324,8 +347,8 @@ private fun FolderRow(name: String, count: Int, modifier: Modifier, onOpen: () -
         Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = lcarsStyle(22.sp, Lcars.Moonlight, FontWeight.SemiBold, 0.6.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "FOLDER  ·  $count VIDEO${if (count == 1) "" else "S"}",
-                style = lcarsStyle(15.sp, Lcars.Butterscotch, FontWeight.Medium, 1.sp),
+                "FOLDER  ·  ${countText.uppercase()}",
+                style = lcarsStyle(15.sp, color, FontWeight.Medium, 1.sp),
                 maxLines = 1,
             )
         }
