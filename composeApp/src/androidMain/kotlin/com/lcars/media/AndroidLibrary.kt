@@ -51,6 +51,9 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
             MediaStore.Audio.Media.IS_PODCAST,
         )
         if (hasBookColumn) cols += MediaStore.Audio.Media.IS_AUDIOBOOK
+        @Suppress("DEPRECATION")
+        val pathColumn = if (hasBookColumn) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA
+        cols += pathColumn
         val result = mutableListOf<MediaItem>()
         context.contentResolver.query(uri, cols.toTypedArray(), null, null, null)?.use { c ->
             val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -64,6 +67,7 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
             val iMusic = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_MUSIC)
             val iPodcast = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_PODCAST)
             val iBook = if (hasBookColumn) c.getColumnIndex(MediaStore.Audio.Media.IS_AUDIOBOOK) else -1
+            val iPath = c.getColumnIndex(pathColumn)
             while (c.moveToNext()) {
                 val name = c.getString(iName) ?: continue
                 val isMusic = c.getInt(iMusic) != 0
@@ -86,11 +90,16 @@ class AndroidLibrary(private val context: Context, private val mediaRoot: File) 
                     fileName = name,
                     location = ContentUris.withAppendedId(uri, id).toString(),
                     mimeType = c.getString(iMime) ?: "",
+                    folder = androidFolder(if (iPath >= 0) c.getString(iPath).orEmpty() else "", hasBookColumn),
                 )
             }
         }
         return result
     }
+
+    /** RELATIVE_PATH ("Music/Album/") on Android 10+, else the full file path: both become "Music/Album". */
+    private fun androidFolder(raw: String, isRelative: Boolean): String =
+        if (isRelative) raw.trim('/') else raw.substringBeforeLast('/', "").substringAfter("/storage/emulated/0/", "").trim('/')
 
     private fun scanVideo(): List<MediaItem> {
         val uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
