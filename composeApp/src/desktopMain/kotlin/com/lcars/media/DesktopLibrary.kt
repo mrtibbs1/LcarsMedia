@@ -17,11 +17,14 @@ internal val MEDIA_EXTENSIONS = AUDIO_EXTENSIONS + VIDEO_EXTENSIONS
 
 /**
  * Scans the folders you choose (defaults: Music, Videos, Podcasts, Audiobooks in your user folder).
- * Kind is decided by extension and folder name: anything under a folder containing "podcast" is a podcast,
- * "audiobook" or .m4b is an audiobook, video extensions are video, the rest is music.
+ * Title, artist, album and length come from the tags inside each audio file; files without tags fall back
+ * to their name ("Artist - Title.mp3") and folder. Kind: video extensions are video; .m4b, a folder named
+ * "audiobook" or an Audiobook genre is an audiobook; a "podcast" folder or Podcast genre is a podcast;
+ * the rest is music.
  */
 class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : MediaLibrary {
     private val foldersFile = File(dataDir, "folders.txt")
+    private val tags = TagReader(dataDir)
     private var folders: List<String> = loadFolders()
 
     override val canManageFolders = true
@@ -77,7 +80,7 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
     override suspend fun scan(): List<MediaItem> = withContext(Dispatchers.IO) {
         val roots = (folders.map(::File) + mediaRoot).filter { it.isDirectory }
         val seen = HashSet<String>()
-        roots.flatMap { root ->
+        val items = roots.flatMap { root ->
             root.walkTopDown()
                 .onEnter { dir -> !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".") }
                 .filter { it.isFile && it.extension.lowercase() in MEDIA_EXTENSIONS }
@@ -85,31 +88,36 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
                 .map(::toItem)
                 .toList()
         }
+        tags.save(items.map { it.location }.toSet())
+        items
     }
 
     private fun toItem(file: File): MediaItem {
         val ext = file.extension.lowercase()
         val path = file.absolutePath.lowercase()
+        val info = if (ext in AUDIO_EXTENSIONS) tags.read(file) else null
+        val genre = info?.genre.orEmpty().lowercase()
         val kind = when {
             ext in VIDEO_EXTENSIONS -> MediaKind.VIDEO
-            ext == "m4b" || "audiobook" in path -> MediaKind.AUDIOBOOK
-            "podcast" in path -> MediaKind.PODCAST
+            ext == "m4b" || "audiobook" in path || "audiobook" in genre || "audio book" in genre -> MediaKind.AUDIOBOOK
+            "podcast" in path || "podcast" in genre -> MediaKind.PODCAST
             else -> MediaKind.MUSIC
         }
         val base = file.nameWithoutExtension
-        val (artist, title) = if (" - " in base) {
+        val (nameArtist, nameTitle) = if (" - " in base) {
             base.substringBefore(" - ").trim() to base.substringAfter(" - ").trim()
         } else {
             "" to base
         }
         val parent = file.parentFile?.name.orEmpty()
-        val album = if (parent.equals(kind.name, ignoreCase = true)) "" else parent
+        val folderAlbum = if (parent.equals(kind.name, ignoreCase = true)) "" else parent
         return MediaItem(
             id = "file:${file.absolutePath}",
-            title = title,
-            artist = artist,
-            album = album,
+            title = info?.title?.takeIf { it.isNotBlank() } ?: nameTitle,
+            artist = info?.artist?.takeIf { it.isNotBlank() } ?: nameArtist,
+            album = info?.album?.takeIf { it.isNotBlank() } ?: folderAlbum,
             kind = kind,
+            durationMs = info?.durationMs ?: 0L,
             sizeBytes = file.length(),
             fileName = file.name,
             location = file.absolutePath,

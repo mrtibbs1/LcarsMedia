@@ -51,6 +51,7 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.vlcj)
             implementation(libs.jmdns)
+            implementation(libs.jaudiotagger)
         }
     }
 }

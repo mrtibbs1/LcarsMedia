@@ -10,6 +10,7 @@ activity-compose = "1.10.1"
 core-ktx = "1.16.0"
 vlcj = "4.8.2"
 jmdns = "3.5.9"
+jaudiotagger = "3.0.1"
 work = "2.10.0"
 
 [libraries]
@@ -35,6 +36,7 @@ androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref
 
 vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
 jmdns = { module = "org.jmdns:jmdns", version.ref = "jmdns" }
+jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
