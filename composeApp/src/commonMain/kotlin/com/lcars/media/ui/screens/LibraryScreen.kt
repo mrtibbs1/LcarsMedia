@@ -61,6 +61,8 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
     var kind by remember { mutableStateOf(MediaKind.MUSIC) }
     var query by remember { mutableStateOf("") }
     var feedsMode by remember { mutableStateOf(false) }
+    var videoFolders by remember { mutableStateOf(false) }
+    var folderPath by remember { mutableStateOf(emptyList<String>()) }
     var addTarget by remember { mutableStateOf<List<MediaItem>?>(null) }
     var showFolders by remember { mutableStateOf(false) }
     val items by c.library.items.collectAsState()
@@ -88,6 +90,13 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
                 LcarsPill("Feeds", Lcars.Butterscotch, selected = feedsMode, height = 30.dp) { feedsMode = true }
             }
         }
+        if (kind == MediaKind.VIDEO) {
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LcarsPill("All videos", Lcars.Gold, selected = !videoFolders, height = 30.dp) { videoFolders = false }
+                LcarsPill("Folders", Lcars.Gold, selected = videoFolders, height = 30.dp) { videoFolders = true }
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         if (kind == MediaKind.PODCAST && feedsMode) {
@@ -99,26 +108,72 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
                         listOf(item.title, item.artist, item.album, item.fileName).any { it.contains(query, ignoreCase = true) })
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${filtered.size} RECORDS", style = lcarsStyle(13.sp, kindColor(kind)), modifier = Modifier.weight(1f))
-                LcarsPill("Play all", kindColor(kind), enabled = filtered.isNotEmpty(), height = 30.dp) {
-                    c.playback.playList(filtered, 0)
-                    onPlayed(filtered.first())
+            val folderMode = kind == MediaKind.VIDEO && videoFolders
+            // Folders view: the videos under the open folder (all levels), its subfolders and the videos directly in it.
+            val inFolder = remember(filtered, folderMode, folderPath) {
+                if (folderMode) filtered.filter { folderSegments(it).take(folderPath.size) == folderPath } else filtered
+            }
+            val subfolders = remember(inFolder, folderMode, folderPath) {
+                if (!folderMode) emptyList()
+                else inFolder.filter { folderSegments(it).size > folderPath.size }
+                    .groupBy { folderSegments(it)[folderPath.size] }
+                    .map { (name, list) -> name to list.size }
+                    .sortedBy { it.first.lowercase() }
+            }
+            val shown = remember(inFolder, folderMode, folderPath) {
+                if (folderMode) inFolder.filter { folderSegments(it).size == folderPath.size } else inFolder
+            }
+
+            if (folderMode) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LcarsPill("All folders", Lcars.Butterscotch, selected = folderPath.isEmpty(), height = 30.dp, roundRight = folderPath.isEmpty()) {
+                        folderPath = emptyList()
+                    }
+                    folderPath.forEachIndexed { i, segment ->
+                        val last = i == folderPath.lastIndex
+                        LcarsPill(segment, Lcars.Gold, selected = last, height = 30.dp, roundLeft = false, roundRight = last) {
+                            folderPath = folderPath.take(i + 1)
+                        }
+                    }
+                    if (folderPath.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        LcarsPill("Up", Lcars.Bluey, height = 30.dp) { folderPath = folderPath.dropLast(1) }
+                    }
                 }
-                LcarsPill("Add all", Lcars.Gray, enabled = filtered.isNotEmpty(), height = 30.dp) { addTarget = filtered }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (folderMode) "${subfolders.size} FOLDERS  ·  ${inFolder.size} VIDEOS" else "${filtered.size} RECORDS",
+                    style = lcarsStyle(13.sp, kindColor(kind)),
+                    modifier = Modifier.weight(1f),
+                )
+                LcarsPill("Play all", kindColor(kind), enabled = inFolder.isNotEmpty(), height = 30.dp) {
+                    c.playback.playList(inFolder, 0)
+                    onPlayed(inFolder.first())
+                }
+                LcarsPill("Add all", Lcars.Gray, enabled = inFolder.isNotEmpty(), height = 30.dp) { addTarget = inFolder }
             }
             Spacer(Modifier.height(6.dp))
-            if (filtered.isEmpty()) {
+            if (inFolder.isEmpty()) {
                 EmptyNote(if (scanning) "Scanning library" else emptyHint(kind, c.library.canManageFolders))
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    itemsIndexed(filtered, key = { _, item -> item.id }) { i, item ->
+                    itemsIndexed(subfolders, key = { _, f -> "folder:${folderPath.joinToString("/")}/${f.first}" }) { i, (name, count) ->
+                        FolderRow(name, count, Modifier.enterSlide(i)) { folderPath = folderPath + name }
+                    }
+                    itemsIndexed(shown, key = { _, item -> item.id }) { i, item ->
                         MediaRow(
                             item = item,
-                            modifier = Modifier.enterSlide(i),
+                            modifier = Modifier.enterSlide(subfolders.size + i),
                             active = player.current?.id == item.id,
                             onClick = {
-                                c.playback.playList(filtered, i)
+                                c.playback.playList(shown, i)
                                 onPlayed(item)
                             },
                             onAdd = { addTarget = listOf(item) },
@@ -249,3 +304,32 @@ private fun FoldersDialog(c: AppController, onDismiss: () -> Unit) {
 /** Artist line under a title: the artist, else the album (audiobooks, video folders), else "Unknown artist". */
 fun displayArtist(artist: String, album: String = ""): String =
     artist.ifBlank { album }.ifBlank { "Unknown artist" }
+
+/** An item's source folder as path segments; items with no folder go under "Other". */
+private fun folderSegments(item: MediaItem): List<String> =
+    item.folder.split('/').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Other") }
+
+@Composable
+private fun FolderRow(name: String, count: Int, modifier: Modifier, onOpen: () -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(70.dp)
+            .clip(RoundedCornerShape(topStart = 35.dp, bottomStart = 35.dp, topEnd = 4.dp, bottomEnd = 4.dp))
+            .background(Lcars.Panel)
+            .clickable(onClick = onOpen),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(22.dp).fillMaxHeight().background(Lcars.Butterscotch))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, style = lcarsStyle(22.sp, Lcars.Moonlight, FontWeight.SemiBold, 0.6.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "FOLDER  ·  $count VIDEO${if (count == 1) "" else "S"}",
+                style = lcarsStyle(15.sp, Lcars.Butterscotch, FontWeight.Medium, 1.sp),
+                maxLines = 1,
+            )
+        }
+        LcarsPill("Open", Lcars.Butterscotch, height = 30.dp, onClick = onOpen)
+        Spacer(Modifier.width(10.dp))
+    }
+}

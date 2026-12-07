@@ -86,6 +86,7 @@ class AndroidMediaFiles(private val context: Context, private val mediaRoot: Fil
                 sizeBytes = target.length(),
                 fileName = target.name,
                 location = target.absolutePath,
+                folder = "LCARS Media/${entry.kind.name}",
             )
         }
 }
