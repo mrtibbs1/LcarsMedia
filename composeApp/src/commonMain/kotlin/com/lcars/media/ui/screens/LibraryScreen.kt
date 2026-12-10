@@ -68,6 +68,7 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
     var addTarget by remember { mutableStateOf<List<MediaItem>?>(null) }
     var showFolders by remember { mutableStateOf(false) }
     val items by c.library.items.collectAsState()
+    val knownFolders by c.library.allFolders.collectAsState()
     val scanning by c.library.scanning.collectAsState()
     val error by c.library.error.collectAsState()
     val player by c.playback.state.collectAsState()
@@ -123,12 +124,22 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
             val inFolder = remember(filtered, folderMode, folderPath) {
                 if (folderMode) filtered.filter { folderSegments(it).take(folderPath.size) == folderPath } else filtered
             }
-            val subfolders = remember(inFolder, folderMode, folderPath) {
+            // Subfolders of the open folder: those holding matching items, plus every other folder on disk
+            // (shown with a count of 0) unless a search is narrowing the list.
+            val subfolders = remember(inFolder, folderMode, folderPath, knownFolders, query) {
                 if (!folderMode) emptyList()
-                else inFolder.filter { folderSegments(it).size > folderPath.size }
-                    .groupBy { folderSegments(it)[folderPath.size] }
-                    .map { (name, list) -> name to list.size }
-                    .sortedBy { it.first.lowercase() }
+                else {
+                    val counts = inFolder.filter { folderSegments(it).size > folderPath.size }
+                        .groupingBy { folderSegments(it)[folderPath.size] }
+                        .eachCount()
+                    val others = if (query.isNotBlank()) emptyList() else knownFolders
+                        .map(::pathSegments)
+                        .filter { it.size > folderPath.size && it.take(folderPath.size) == folderPath }
+                        .map { it[folderPath.size] }
+                    (counts.keys + others).distinct()
+                        .sortedBy { it.lowercase() }
+                        .map { it to (counts[it] ?: 0) }
+                }
             }
             val shown = remember(inFolder, folderMode, folderPath) {
                 if (folderMode) inFolder.filter { folderSegments(it).size == folderPath.size } else inFolder
@@ -170,12 +181,23 @@ fun LibraryScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> U
                 LcarsPill("Add all", Lcars.Gray, enabled = inFolder.isNotEmpty(), height = 30.dp) { addTarget = inFolder }
             }
             Spacer(Modifier.height(6.dp))
-            if (inFolder.isEmpty()) {
-                EmptyNote(if (scanning) "Scanning library" else emptyHint(kind, c.library.canManageFolders))
+            if (inFolder.isEmpty() && subfolders.isEmpty()) {
+                EmptyNote(
+                    when {
+                        scanning -> "Scanning library"
+                        folderMode && folderPath.isNotEmpty() -> "No ${noun(kind, 2)} in this folder"
+                        else -> emptyHint(kind, c.library.canManageFolders)
+                    },
+                )
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     itemsIndexed(subfolders, key = { _, f -> "folder:${folderPath.joinToString("/")}/${f.first}" }) { i, (name, count) ->
-                        FolderRow(name, "$count ${noun(kind, count)}", kindColor(kind), Modifier.enterSlide(i)) { folderPath = folderPath + name }
+                        FolderRow(
+                            name,
+                            if (count == 0) "no ${noun(kind, 2)}" else "$count ${noun(kind, count)}",
+                            if (count == 0) Lcars.Gray else kindColor(kind),
+                            Modifier.enterSlide(i),
+                        ) { folderPath = folderPath + name }
                     }
                     itemsIndexed(shown, key = { _, item -> item.id }) { i, item ->
                         MediaRow(
@@ -316,8 +338,9 @@ fun displayArtist(artist: String, album: String = ""): String =
     artist.ifBlank { album }.ifBlank { "Unknown artist" }
 
 /** An item's source folder as path segments; items with no folder go under "Other". */
-private fun folderSegments(item: MediaItem): List<String> =
-    item.folder.split('/').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Other") }
+private fun folderSegments(item: MediaItem): List<String> = pathSegments(item.folder).ifEmpty { listOf("Other") }
+
+private fun pathSegments(path: String): List<String> = path.split('/').map { it.trim() }.filter { it.isNotEmpty() }
 
 /** Tabs that offer a Folders view. Podcasts are organised by feed instead. */
 private val FOLDER_KINDS = setOf(MediaKind.MUSIC, MediaKind.AUDIOBOOK, MediaKind.VIDEO)

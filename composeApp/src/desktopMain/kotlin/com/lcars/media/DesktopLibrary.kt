@@ -77,18 +77,28 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
         saveFolders()
     }
 
+    @Volatile private var lastFolders: List<String> = emptyList()
+
+    override fun scannedFolders(): List<String> = lastFolders
+
     override suspend fun scan(): List<MediaItem> = withContext(Dispatchers.IO) {
         val roots = (folders.map(::File) + mediaRoot).filter { it.isDirectory }
         val seen = HashSet<String>()
+        val dirs = LinkedHashSet<String>()
         val items = roots.flatMap { root ->
             root.walkTopDown()
-                .onEnter { dir -> !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".") }
+                .onEnter { dir ->
+                    val visible = !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".")
+                    if (visible) dirs += dirPath(dir, root)
+                    visible
+                }
                 .filter { it.isFile && it.extension.lowercase() in MEDIA_EXTENSIONS }
                 .filter { seen.add(it.canonicalPath) }
                 .map { toItem(it, root) }
                 .toList()
         }
         tags.save(items.map { it.location }.toSet())
+        lastFolders = dirs.toList()
         items
     }
 
@@ -126,9 +136,10 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
     }
 
     /** "<library folder name>/<subfolders…>" for the Folders view. */
-    private fun folderPath(file: File, root: File): String {
-        val parent = file.parentFile ?: return root.name
-        val relative = runCatching { parent.relativeTo(root).invariantSeparatorsPath }.getOrDefault("")
+    private fun folderPath(file: File, root: File): String = dirPath(file.parentFile ?: root, root)
+
+    private fun dirPath(dir: File, root: File): String {
+        val relative = runCatching { dir.relativeTo(root).invariantSeparatorsPath }.getOrDefault("")
         return if (relative.isBlank() || relative == ".") root.name else "${root.name}/$relative"
     }
 }

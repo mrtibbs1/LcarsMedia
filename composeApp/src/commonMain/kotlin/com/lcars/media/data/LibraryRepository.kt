@@ -17,6 +17,10 @@ class LibraryRepository(private val source: MediaLibrary, private val scope: Cor
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
+    /** Every folder in the library: scanned folders (empty ones included) plus the folders of all items. */
+    private val _allFolders = MutableStateFlow<List<String>>(emptyList())
+    val allFolders: StateFlow<List<String>> = _allFolders.asStateFlow()
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -39,7 +43,12 @@ class LibraryRepository(private val source: MediaLibrary, private val scope: Cor
             do {
                 rescanRequested = false
                 try {
-                    _items.value = sort(source.scan())
+                    val scanned = sort(source.scan())
+                    _items.value = scanned
+                    _allFolders.value = (source.scannedFolders() + scanned.map { it.folder })
+                        .map { it.trim('/') }
+                        .filter { it.isNotBlank() }
+                        .distinct()
                     _error.value = null
                 } catch (e: Exception) {
                     _error.value = e.message ?: "Scan failed"
