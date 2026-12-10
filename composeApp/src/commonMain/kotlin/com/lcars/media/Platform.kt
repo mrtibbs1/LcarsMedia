@@ -20,6 +20,9 @@ interface TextStorage {
 /** Finds the media on this device. */
 interface MediaLibrary {
     suspend fun scan(): List<MediaItem>
+
+    /** Every folder seen by the last [scan] ("Music/Jazz"), including ones with no media in them. */
+    fun scannedFolders(): List<String> = emptyList()
     val canManageFolders: Boolean get() = false
     fun folders(): List<String> = emptyList()
     suspend fun pickAndAddFolder(): Boolean = false
