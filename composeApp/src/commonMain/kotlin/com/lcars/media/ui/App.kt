@@ -61,23 +61,39 @@ import com.lcars.media.ui.components.LcarsSideButton
 import com.lcars.media.ui.components.rememberPulse
 import com.lcars.media.ui.screens.LibraryScreen
 import com.lcars.media.ui.screens.NowPlayingScreen
+import com.lcars.media.ui.screens.BuilderRequest
+import com.lcars.media.ui.screens.PlaylistBuilder
 import com.lcars.media.ui.screens.PlaylistsScreen
 import com.lcars.media.ui.screens.RemoteScreen
+import com.lcars.media.ui.screens.SettingsScreen
 import com.lcars.media.ui.screens.TransferScreen
 import com.lcars.media.ui.screens.VideoPlayer
 import com.lcars.media.ui.theme.Lcars
+import com.lcars.media.ui.theme.LcarsPalettes
 import com.lcars.media.ui.theme.LcarsTheme
 import com.lcars.media.ui.theme.lcarsStyle
 import com.lcars.media.util.currentTimeMillis
 import com.lcars.media.util.stardate
 import kotlinx.coroutines.delay
 
-enum class Screen(val label: String, val code: String, val color: Color) {
-    LIBRARY("Library", "01-4710", Lcars.Ice),
-    PLAYLISTS("Playlists", "02-1701", Lcars.Butterscotch),
-    NOW_PLAYING("Now Playing", "03-2364", Lcars.Lilac),
-    TRANSFER("Transfer", "04-7781", Lcars.Tangerine),
-    REMOTE("Remote", "05-1031", Lcars.Sky),
+enum class Screen(val label: String, val code: String) {
+    LIBRARY("Library", "01-4710"),
+    PLAYLISTS("Playlists", "02-1701"),
+    NOW_PLAYING("Now Playing", "03-2364"),
+    TRANSFER("Transfer", "04-7781"),
+    REMOTE("Remote", "05-1031"),
+    SETTINGS("Settings", "06-0047");
+
+    /** Read from the active palette, so a theme change recolours the sidebar and header. */
+    val color: Color
+        get() = when (this) {
+            LIBRARY -> Lcars.Ice
+            PLAYLISTS -> Lcars.Butterscotch
+            NOW_PLAYING -> Lcars.Lilac
+            TRANSFER -> Lcars.Tangerine
+            REMOTE -> Lcars.Sky
+            SETTINGS -> Lcars.Peach
+        }
 }
 
 /** Progress (0..1) of one step of the startup sequence, eased. */
@@ -86,10 +102,15 @@ private fun step(boot: Float, start: Float, length: Float): Float =
 
 @Composable
 fun App(c: AppController) {
+    // Apply the saved LCARS theme before anything reads a colour.
+    val deviceSettings by c.settings.collectAsState()
+    Lcars.palette = LcarsPalettes.byId(deviceSettings.theme)
     LcarsTheme {
         var screen by remember { mutableStateOf(Screen.LIBRARY) }
         var fullscreen by remember { mutableStateOf(false) }
         var alertText by remember { mutableStateOf<String?>(null) }
+        var builder by remember { mutableStateOf<BuilderRequest?>(null) }
+        var selectAfterSave by remember { mutableStateOf<String?>(null) }
         val player by c.playback.state.collectAsState()
         val onPlayed: (MediaItem) -> Unit = { if (it.kind == MediaKind.VIDEO) screen = Screen.NOW_PLAYING }
 
@@ -212,7 +233,7 @@ fun App(c: AppController) {
                                 },
                             ) { screen = s }
                         }
-                        Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFF141826)).graphicsLayer { alpha = bodyIn }) {
+                        Box(Modifier.fillMaxWidth().weight(1f).background(Lcars.Panel).graphicsLayer { alpha = bodyIn }) {
                             LcarsIndicatorLights(Modifier.fillMaxSize(), columns = if (compact) 3 else 4)
                             Text(
                                 "LCARS\n${c.platform.platformName.uppercase()}",
@@ -239,10 +260,11 @@ fun App(c: AppController) {
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((wipe.value - 0.45f) / 0.55f).coerceIn(0f, 1f) }) {
                             when (screen) {
                                 Screen.LIBRARY -> LibraryScreen(c, compact, onPlayed)
-                                Screen.PLAYLISTS -> PlaylistsScreen(c, compact, onPlayed)
+                                Screen.PLAYLISTS -> PlaylistsScreen(c, compact, onPlayed, onOpenBuilder = { builder = it }, selectRequest = selectAfterSave)
                                 Screen.NOW_PLAYING -> NowPlayingScreen(c, compact) { setFullscreen(true) }
                                 Screen.TRANSFER -> TransferScreen(c, compact)
                                 Screen.REMOTE -> RemoteScreen(c, compact)
+                                Screen.SETTINGS -> SettingsScreen(c, compact)
                             }
                         }
                     }
@@ -272,6 +294,17 @@ fun App(c: AppController) {
                             Spacer(Modifier.width(gap))
                             Box(Modifier.width(if (compact) 20.dp else 44.dp).fillMaxHeight().barIn(barsIn).background(frame(Lcars.Mars)))
                         }
+                    }
+                }
+            }
+
+            // Drag-and-drop playlist builder window, over the whole frame.
+            builder?.let { request ->
+                PlaylistBuilder(c, request, compact) { savedId ->
+                    builder = null
+                    if (savedId != null) {
+                        selectAfterSave = savedId
+                        screen = Screen.PLAYLISTS
                     }
                 }
             }

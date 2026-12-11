@@ -241,7 +241,7 @@ fun LcarsWaveformSeek(
             val h = size.height * 0.86f * heights[i]
             val played = (i + 0.5f) / bars <= fraction
             drawRoundRect(
-                color = if (played) color else Color(0xFF3A3F5A),
+                color = if (played) color else Lcars.Dim,
                 topLeft = Offset(i * (w + gap), (size.height - h) / 2),
                 size = Size(w, h),
                 cornerRadius = CornerRadius(w / 2),
@@ -383,7 +383,7 @@ fun LcarsTransferChannel(
                 }
             }
             if (!active) {
-                Text("CHANNEL IDLE", style = lcarsStyle(14.sp, Color(0xFF4A5070), FontWeight.SemiBold, 4.sp))
+                Text("CHANNEL IDLE", style = lcarsStyle(14.sp, Lcars.Gray.copy(alpha = 0.6f), FontWeight.SemiBold, 4.sp))
             }
         }
         DeviceBlock(rightName, "Linked device", Lcars.Lilac, left = false)

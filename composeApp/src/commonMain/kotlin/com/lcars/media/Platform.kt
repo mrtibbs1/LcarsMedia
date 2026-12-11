@@ -68,6 +68,9 @@ interface Platform {
     /** Android: background checks with WorkManager. Windows: checks run while the app is open. */
     fun schedulePodcastUpdates(settings: PodcastSettings) {}
 
+    /** True on phones and tablets: drags start with a long press so lists can still scroll. */
+    val isTouch: Boolean get() = false
+
     /** Full-screen video: Windows fills the screen, Android hides the status and navigation bars. */
     fun setFullscreen(on: Boolean) {}
 

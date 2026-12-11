@@ -3,6 +3,7 @@ package com.lcars.media.data
 import com.lcars.media.TextStorage
 import com.lcars.media.model.MediaItem
 import com.lcars.media.model.Playlist
+import com.lcars.media.model.PlaylistEntry
 import com.lcars.media.model.PlaylistType
 import com.lcars.media.model.toEntry
 import com.lcars.media.util.currentTimeMillis
@@ -59,18 +60,27 @@ class PlaylistRepository(storage: TextStorage, private val scope: CoroutineScope
 
     fun get(id: String): Playlist? = _playlists.value.firstOrNull { it.id == id }
 
+    fun create(name: String, type: PlaylistType, items: List<MediaItem> = emptyList()): Playlist =
+        createFromEntries(name, type, items.map { it.toEntry() })
+
+    /** New playlist from the drag-and-drop builder, in the order arranged there. */
     @OptIn(ExperimentalUuidApi::class)
-    fun create(name: String, type: PlaylistType, items: List<MediaItem> = emptyList()): Playlist {
+    fun createFromEntries(name: String, type: PlaylistType, entries: List<PlaylistEntry>): Playlist {
         val playlist = Playlist(
             id = Uuid.random().toString(),
             name = name.trim().ifBlank { "Untitled" },
             type = type,
-            entries = items.map { it.toEntry() }.distinctBy { it.key },
+            entries = entries.distinctBy { it.key },
             updatedAt = currentTimeMillis(),
         )
         _playlists.update { it + playlist }
         persist()
         return playlist
+    }
+
+    /** Replace a playlist's name and contents (the builder's Save on an existing playlist). */
+    fun setContents(id: String, name: String, entries: List<PlaylistEntry>) = mutate(id) {
+        it.copy(name = name.trim().ifBlank { it.name }, entries = entries.distinctBy { e -> e.key })
     }
 
     fun rename(id: String, name: String) = mutate(id) { it.copy(name = name.trim().ifBlank { it.name }) }

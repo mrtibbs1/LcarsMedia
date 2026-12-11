@@ -80,6 +80,8 @@ data class Playlist(
 data class DeviceSettings(
     val allowRemoteControl: Boolean = true,
     val autoSync: Boolean = true,
+    /** LCARS colour scheme id (see LcarsPalettes). */
+    val theme: String = "PICARD",
 )
 
 /**
