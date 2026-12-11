@@ -88,10 +88,15 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
         val items = roots.flatMap { root ->
             root.walkTopDown()
                 .onEnter { dir ->
-                    val visible = !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".")
+                    // The library folder itself is always scanned: Windows marks drive roots (D:\) hidden.
+                    val visible = dir == root || (
+                        !dir.isHidden && !dir.name.startsWith("$") && !dir.name.startsWith(".") &&
+                            !dir.name.equals("System Volume Information", ignoreCase = true)
+                        )
                     if (visible) dirs += dirPath(dir, root)
                     visible
                 }
+                .onFail { _, _ -> } // skip folders Windows won't let us read
                 .filter { it.isFile && it.extension.lowercase() in MEDIA_EXTENSIONS }
                 .filter { seen.add(it.canonicalPath) }
                 .map { toItem(it, root) }
@@ -140,6 +145,11 @@ class DesktopLibrary(private val dataDir: File, private val mediaRoot: File) : M
 
     private fun dirPath(dir: File, root: File): String {
         val relative = runCatching { dir.relativeTo(root).invariantSeparatorsPath }.getOrDefault("")
-        return if (relative.isBlank() || relative == ".") root.name else "${root.name}/$relative"
+        val name = rootLabel(root)
+        return if (relative.isBlank() || relative == ".") name else "$name/$relative"
     }
+
+    /** A library folder's name; a whole drive (D:\) has none, so it shows as "D:". */
+    private fun rootLabel(root: File): String =
+        root.name.ifBlank { root.path.trimEnd('\\', '/').ifBlank { root.path } }
 }
