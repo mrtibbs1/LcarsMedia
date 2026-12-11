@@ -33,6 +33,7 @@ class AndroidPlatform(private val app: Application) : Platform {
         Settings.Global.getString(app.contentResolver, "device_name")?.takeIf { it.isNotBlank() }
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
     override val platformName = "Android"
+    override val isTouch = true
     override val appVersion = "1.3.0"
     override val serverPort = SYNC_PORT
 

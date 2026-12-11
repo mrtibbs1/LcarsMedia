@@ -242,7 +242,7 @@ fun VideoPlayer(
 
     Box(
         modifier.clip(shape).background(Lcars.Black)
-            .then(if (fullscreen) Modifier else Modifier.border(1.dp, Color(0xFF3A3150), shape))
+            .then(if (fullscreen) Modifier else Modifier.border(1.dp, Lcars.PanelEdge, shape))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {

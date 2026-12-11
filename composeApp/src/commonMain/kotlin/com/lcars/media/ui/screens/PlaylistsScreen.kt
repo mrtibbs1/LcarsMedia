@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,41 +55,36 @@ import com.lcars.media.util.formatDuration
 private fun typeColor(type: PlaylistType) = if (type == PlaylistType.VIDEO) Lcars.Gold else Lcars.Ice
 
 @Composable
-fun PlaylistsScreen(c: AppController, compact: Boolean, onPlayed: (MediaItem) -> Unit) {
+fun PlaylistsScreen(
+    c: AppController,
+    compact: Boolean,
+    onPlayed: (MediaItem) -> Unit,
+    onOpenBuilder: (BuilderRequest) -> Unit,
+    selectRequest: String?,
+) {
     val playlists by c.playlists.playlists.collectAsState()
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var newType by remember { mutableStateOf<PlaylistType?>(null) }
+    LaunchedEffect(selectRequest) { if (selectRequest != null) selectedId = selectRequest }
     val selected = playlists.firstOrNull { it.id == selectedId }
+    val openNew: (PlaylistType) -> Unit = { onOpenBuilder(BuilderRequest(it)) }
+    val arrange: (Playlist) -> Unit = { onOpenBuilder(BuilderRequest(it.type, it)) }
 
     if (compact) {
         if (selected == null) {
-            PlaylistList(playlists, selectedId, Modifier.fillMaxSize(), { selectedId = it }, { newType = it })
+            PlaylistList(playlists, selectedId, Modifier.fillMaxSize(), { selectedId = it }, openNew)
         } else {
-            PlaylistDetail(c, selected, Modifier.fillMaxSize(), onBack = { selectedId = null }, onPlayed = onPlayed)
+            PlaylistDetail(c, selected, Modifier.fillMaxSize(), onBack = { selectedId = null }, onPlayed = onPlayed, onArrange = arrange)
         }
     } else {
         Row(Modifier.fillMaxSize()) {
-            PlaylistList(playlists, selectedId, Modifier.width(300.dp).fillMaxHeight(), { selectedId = it }, { newType = it })
+            PlaylistList(playlists, selectedId, Modifier.width(300.dp).fillMaxHeight(), { selectedId = it }, openNew)
             Spacer(Modifier.width(10.dp))
             if (selected != null) {
-                PlaylistDetail(c, selected, Modifier.weight(1f).fillMaxHeight(), onBack = null, onPlayed = onPlayed)
+                PlaylistDetail(c, selected, Modifier.weight(1f).fillMaxHeight(), onBack = null, onPlayed = onPlayed, onArrange = arrange)
             } else {
                 EmptyNote("Select a playlist, or create a new audio or video playlist", Modifier.weight(1f))
             }
         }
-    }
-
-    newType?.let { type ->
-        NameDialog(
-            title = "New ${type.name.lowercase()} playlist",
-            initial = "",
-            confirm = "Create",
-            onConfirm = { name ->
-                selectedId = c.playlists.create(name, type).id
-                newType = null
-            },
-            onDismiss = { newType = null },
-        )
     }
 }
 
@@ -136,6 +132,7 @@ private fun PlaylistDetail(
     modifier: Modifier,
     onBack: (() -> Unit)?,
     onPlayed: (MediaItem) -> Unit,
+    onArrange: (Playlist) -> Unit,
 ) {
     val libraryItems by c.library.items.collectAsState()
     val resolved = remember(playlist, libraryItems) { playlist.entries.map { c.library.resolve(it) } }
@@ -163,6 +160,7 @@ private fun PlaylistDetail(
                 c.playPlaylist(playlist, shuffle = true)
                 onPlayed(playable.first())
             }
+            LcarsPill("Arrange", Lcars.Gold, height = 32.dp) { onArrange(playlist) }
             LcarsPill("Rename", Lcars.Butterscotch, height = 32.dp) { renaming = true }
             LcarsPill(
                 if (playlist.sync) "Auto-sync: on" else "Auto-sync: off",
